@@ -50,7 +50,7 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 - [x] **Checkpoint Jalon 0 :** `typecheck`, `lint`, `build` et tests unitaires `shared/` (≥ 85 % couverture) passent.
 
 ### Phase 1 — Jalon 1 : Prototype visuel Mock-First
-- [ ] Tâche 5 : Configuration Vite + PWA (`vite-plugin-pwa`, manifest « Carnet de Route », précaching `.mjs`) (4 fichiers)
+- [x] Tâche 5 : Configuration Vite + PWA (`vite-plugin-pwa`, manifest « Carnet de Route », précaching `.mjs`) (4 fichiers)
 - [ ] Tâche 6 : Icônes PWA Android et design system adaptatif mobile/tablette/PC (5 fichiers)
 - [ ] Tâche 7 : Contrat `DataRepository`, jeu de données réaliste et `MockRepository` avec simulation de conflit (3 fichiers)
 - [ ] Tâche 8 : Coquille applicative, barre d'état, page liste des voyages et layout 4 onglets (5 fichiers)

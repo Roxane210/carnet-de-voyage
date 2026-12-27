@@ -124,12 +124,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Initialiser le workspace `web/` avec Vite, React 19, TypeScript et `vite-plugin-pwa` configuré pour « Carnet de Route » et le précaching complet du worker PDF.js.
 
 **Critères d'acceptation :**
-- [ ] `web/vite.config.ts` configure `vite-plugin-pwa` avec le manifeste « Carnet de Route » (`display: standalone`, icônes 192/512/maskable).
-- [ ] `workbox.globPatterns` inclut explicitement `**/*.{js,mjs,css,html,ico,png,svg}` pour précacher le worker `.mjs` de `pdfjs-dist@^5.2` sans appel CDN.
-- [ ] `VITE_DATA_MODE` permet de basculer entre `mock` (Jalon 1) et `sync` (Jalon 3), et `web/package.json` inclut `pdfjs-dist@^5.2` et `fake-indexeddb@^6.0` (dev).
+- [x] `web/vite.config.ts` configure `vite-plugin-pwa` avec le manifeste « Carnet de Route » (`display: standalone`, icônes 192/512/maskable).
+- [x] `workbox.globPatterns` inclut explicitement `**/*.{js,mjs,css,html,ico,png,svg}` pour précacher le worker `.mjs` de `pdfjs-dist@^5.2` sans appel CDN.
+- [x] `VITE_DATA_MODE` permet de basculer entre `mock` (Jalon 1) et `sync` (Jalon 3), et `web/package.json` inclut `pdfjs-dist@^5.2` et `fake-indexeddb@^6.0` (dev).
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=web` passe sans erreur.
+- [x] `npm run typecheck --workspace=web` passe sans erreur.
 
 **Dépendances :** Tâche 4
 
