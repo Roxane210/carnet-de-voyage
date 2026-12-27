@@ -266,12 +266,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Compléter les deux derniers onglets de la fiche voyage (Carte OpenStreetMap `L.divIcon` + POI + Budget en euros) ainsi que l'écran d'arbitrage manuel des conflits.
 
 **Critères d'acceptation :**
-- [ ] `MapAndPoiTab.tsx` affiche les repères sur Leaflet avec `L.divIcon` SVG embarqués (bascule propre en liste ordonnée hors-ligne), liste les fiches sans coordonnées dans « Lieux sans coordonnées sur la carte » avec placement au clic sur la carte, et propose « Chercher des lieux autour dans Google Maps » + import d'URL Google Maps.
-- [ ] `BudgetTab.tsx` affiche le tableau prévu vs réel (€) par catégorie, l'écart global et un ajout rapide de dépense en 2 taps.
-- [ ] `ConflictResolverModal.tsx` gère les conflits de modification concurrente (comparaison champ par champ) et les conflits suppression vs modification (« Restaurer et garder ma version » / « Confirmer la suppression »).
+- [x] `MapAndPoiTab.tsx` affiche les repères sur Leaflet avec `L.divIcon` SVG embarqués (bascule propre en liste ordonnée hors-ligne), liste les fiches sans coordonnées dans « Lieux sans coordonnées sur la carte » avec placement au clic sur la carte, et propose « Chercher des lieux autour dans Google Maps » + import d'URL Google Maps.
+- [x] `BudgetTab.tsx` affiche le tableau prévu vs réel (€) par catégorie, l'écart global et un ajout rapide de dépense en 2 taps.
+- [x] `ConflictResolverModal.tsx` gère les conflits de modification concurrente (comparaison champ par champ) et les conflits suppression vs modification (« Restaurer et garder ma version » / « Confirmer la suppression »).
 
 **Vérification :**
-- [ ] `npm run typecheck`, `npm run lint`, `npm test` et `npm run build` passent.
+- [x] `npm run typecheck`, `npm run lint`, `npm test` et `npm run build` passent.
 - [ ] Lancement `npm run dev:mock` et parcours complet des 4 onglets + simulation de conflit.
 
 **Dépendances :** Tâche 9, Tâche 10
@@ -286,8 +286,8 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 ---
 
 ## Checkpoint Jalon 1 : Validation humaine du prototype visuel Mock-First (après Tâches 5–11)
-- [ ] `npm run typecheck`, `npm run lint`, `npm run test` et `npm run build` passent sans erreur.
-- [ ] Le worker `.mjs` de `pdfjs-dist` figure dans la liste de précaching générée du Service Worker (`web/dist/sw.js`).
+- [x] `npm run typecheck`, `npm run lint`, `npm run test` et `npm run build` passent sans erreur.
+- [x] Le worker `.mjs` de `pdfjs-dist` figure dans la liste de précaching générée du Service Worker (`web/dist/sw.js`).
 - [ ] Revue visuelle et ergonomique effectuée par le Product Owner en mode `dev:mock` (PC + simulation mobile Pixel 8 / tablette) : validation des 4 onglets, du rendu PDF `<canvas>`, de la carte/liste hors-ligne et de la modale de conflit avant de coder le serveur.
 
 ---

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ConflictResolverModal } from './components/ConflictResolverModal.js';
 import { StatusBar } from './components/StatusBar.js';
 import type { DataRepository, SyncConflictItem, SyncStateSummary } from './data/repository.js';
 import { TripLayoutPage } from './pages/TripLayoutPage.js';
@@ -64,19 +65,13 @@ export function App({ repository, appVersion }: AppProps) {
       )}
 
       {conflictsOpen && conflicts.length > 0 && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Conflits">
-          <div className="modal-panel">
-            <div className="modal-panel__head">
-              <strong>Conflits en attente ({conflicts.length})</strong>
-              <button type="button" className="btn btn--sm" onClick={() => setConflictsOpen(false)}>
-                Fermer
-              </button>
-            </div>
-            <p style={{ margin: 0, color: 'var(--muted)' }}>
-              La modale détaillée d&apos;arbitrage sera branchée à la tâche 11.
-            </p>
-          </div>
-        </div>
+        <ConflictResolverModal
+          conflicts={conflicts}
+          onResolve={async (conflictId, choice) => {
+            await repository.resolveConflict(conflictId, choice);
+          }}
+          onClose={() => setConflictsOpen(false)}
+        />
       )}
     </div>
   );

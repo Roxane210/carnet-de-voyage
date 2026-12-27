@@ -3,6 +3,8 @@ import { ArrowLeft, CalendarDays, FileText, MapPinned, Wallet } from 'lucide-rea
 import { useCallback, useEffect, useState } from 'react';
 import { AttachmentViewerModal } from '../components/bookings/AttachmentViewerModal.js';
 import { BookingsDocumentsTab } from '../components/bookings/BookingsDocumentsTab.js';
+import { BudgetTab } from '../components/budget/BudgetTab.js';
+import { MapAndPoiTab } from '../components/map/MapAndPoiTab.js';
 import { RoadbookTab } from '../components/roadbook/RoadbookTab.js';
 import type { DataRepository, TripBundle } from '../data/repository.js';
 
@@ -133,13 +135,9 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
         />
       )}
 
-      {(activeTab === 'map' || activeTab === 'budget') && (
-        <section className="card">
-          <p style={{ margin: 0, color: 'var(--muted)' }}>
-            Onglet actif : <strong>{activeTab}</strong> (sera branché dans la tâche 11).
-          </p>
-        </section>
-      )}
+      {activeTab === 'map' && <MapAndPoiTab repository={repository} bundle={bundle} />}
+
+      {activeTab === 'budget' && <BudgetTab repository={repository} bundle={bundle} />}
 
       {viewingAttachment && (
         <AttachmentViewerModal

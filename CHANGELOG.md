@@ -3,6 +3,17 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [0.3.0] - 2026-12-27
+
+### Ajouté
+- Prototype visuel complet **Mock-First** (`web/` sur `MockRepository` avec voyage de démonstration Italie du Nord + simulation de conflits).
+- Configuration PWA (`vite-plugin-pwa`, manifeste « Carnet de Route », icônes Android 192/512/maskable, précaching Workbox incluant le worker `.mjs` de `pdfjs-dist`).
+- Interface adaptative mobile Pixel 8 / tablette / PC (`StatusBar`, `TripsListPage`, `TripLayoutPage` à 4 onglets).
+- Onglet Roadbook chronologique (`RoadbookTab`, `AccommodationLegCard` avec nuitées intermédiaires et liens Google Maps, `ItemFormDrawer` avec extraction auto de coordonnées Google Maps).
+- Onglet Réservations & Documents (`BookingsDocumentsTab` avec copie de référence en 1 tap, `AttachmentViewerModal` rendant les PDF en `<canvas>` via `pdfjs-dist` sans `iframe`).
+- Onglet Carte & POI (`MapAndPoiTab` avec OpenStreetMap `L.divIcon`, mode hors-ligne en liste, section « Lieux sans coordonnées sur la carte » + placement au clic, recherche Google Maps).
+- Onglet Budget (€) (`BudgetTab` prévu vs réel en centimes entiers) et modale d'arbitrage des conflits (`ConflictResolverModal`, incluant suppression vs modification).
+
 ## [0.2.0] - 2026-12-27
 
 ### Ajouté
