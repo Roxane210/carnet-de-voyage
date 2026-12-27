@@ -43,7 +43,7 @@ Phase 3 : Moteur hors-ligne IndexedDB (OfflineSyncRepository) & Tests E2E Playwr
 Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers exacts) dans [tasks/todo.md](./todo.md).
 
 ### Phase 0 — Jalon 0 : Socle & Contrats partagés
-- [ ] Tâche 1 : Gouvernance projet et configuration racine du monorepo (5 fichiers)
+- [x] Tâche 1 : Gouvernance projet et configuration racine du monorepo (5 fichiers)
 - [ ] Tâche 2 : Qualité de code (ESLint/Prettier) et exclusions Docker (3 fichiers)
 - [ ] Tâche 3 : Modèles Zod et contrat du protocole de synchronisation dans `shared/` (4 fichiers)
 - [ ] Tâche 4 : Logique métier pure Google Maps + roadbook et tests unitaires `shared/` (5 fichiers)

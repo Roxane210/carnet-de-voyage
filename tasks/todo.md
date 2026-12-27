@@ -12,14 +12,14 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Initialiser la structure du monorepo npm workspaces, les règles non négociables du projet, le journal des versions et la configuration TypeScript stricte partagée.
 
 **Critères d'acceptation :**
-- [ ] `CONSTRAINTS.md` formalise tous les invariants (zéro API Google Cloud, liaison locale `127.0.0.1:3000` derrière `tailscale serve`, centimes entiers, heures locales murales, synchro 3 phases, lots ≤ 5 fichiers, incrément de version avant commit).
-- [ ] `CHANGELOG.md` est initialisé en version `0.1.0`.
-- [ ] `package.json` déclare les workspaces `shared`, `server`, `web` et les scripts `dev:mock`, `dev`, `build`, `typecheck`, `lint`, `test`, `test:e2e`.
-- [ ] `tsconfig.base.json` active `strict: true` et `noUncheckedIndexedAccess: true` (cible ES2022), et `.gitignore` exclut `node_modules/`, `dist/`, `data/`, `*.db*` et artefacts Playwright.
+- [x] `CONSTRAINTS.md` formalise tous les invariants (zéro API Google Cloud, liaison locale `127.0.0.1:3000` derrière `tailscale serve`, centimes entiers, heures locales murales, synchro 3 phases, lots ≤ 5 fichiers, incrément de version avant commit).
+- [x] `CHANGELOG.md` est initialisé en version `0.1.0`.
+- [x] `package.json` déclare les workspaces `shared`, `server`, `web` et les scripts `dev:mock`, `dev`, `build`, `typecheck`, `lint`, `test`, `test:e2e`.
+- [x] `tsconfig.base.json` active `strict: true` et `noUncheckedIndexedAccess: true` (cible ES2022), et `.gitignore` exclut `node_modules/`, `dist/`, `data/`, `*.db*` et artefacts Playwright.
 
 **Vérification :**
-- [ ] `node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"` réussit sans erreur.
-- [ ] `git status` montre uniquement les 5 fichiers attendus.
+- [x] `node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"` réussit sans erreur.
+- [x] `git status` montre uniquement les 5 fichiers attendus.
 
 **Dépendances :** Aucune
 

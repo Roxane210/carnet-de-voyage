@@ -1,0 +1,30 @@
+# Dépendances
+node_modules/
+
+# Builds et caches
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Données locales NAS / SQLite / pièces jointes
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Variables d'environnement locales
+.env
+.env.local
+.env.*.local
+
+# Rapports et artefacts de tests
+playwright-report/
+test-results/
+blob-report/
+
+# Système / IDE
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
