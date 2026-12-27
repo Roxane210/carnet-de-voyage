@@ -63,12 +63,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Créer le package `@carnet-de-route/shared` et définir l'ensemble des contrats de données métier (en heure locale murale et centimes entiers) ainsi que le contrat de synchronisation 3 phases.
 
 **Critères d'acceptation :**
-- [ ] `shared/src/models.ts` définit les types et schémas Zod pour `SyncMetadata`, `Trip`, `Accommodation`, `AccommodationLeg`, `Booking`, `PlaceActivity`, `BudgetItem`, `Attachment` et toutes les énumérations.
-- [ ] Les horaires métier utilisent des chaînes naïves locales (`YYYY-MM-DDTHH:mm` / `HH:mm`) et les montants utilisent des entiers `planned_eur_cents` / `actual_eur_cents`.
-- [ ] `shared/src/sync-protocol.ts` définit `SyncMutation`, `SyncPushRequest`, `SyncPushResponse` (statuts `APPLIED`, `CONFLICT` avec `server_record` complet, et `DEFERRED_PARENT_CONFLICT`), `SyncChangesResponse` et `ENTITY_SYNC_ORDER`.
+- [x] `shared/src/models.ts` définit les types et schémas Zod pour `SyncMetadata`, `Trip`, `Accommodation`, `AccommodationLeg`, `Booking`, `PlaceActivity`, `BudgetItem`, `Attachment` et toutes les énumérations.
+- [x] Les horaires métier utilisent des chaînes naïves locales (`YYYY-MM-DDTHH:mm` / `HH:mm`) et les montants utilisent des entiers `planned_eur_cents` / `actual_eur_cents`.
+- [x] `shared/src/sync-protocol.ts` définit `SyncMutation`, `SyncPushRequest`, `SyncPushResponse` (statuts `APPLIED`, `CONFLICT` avec `server_record` complet, et `DEFERRED_PARENT_CONFLICT`), `SyncChangesResponse` et `ENTITY_SYNC_ORDER`.
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=shared` passe sans erreur.
+- [x] `npm run typecheck --workspace=shared` passe sans erreur.
 
 **Dépendances :** Tâche 1, Tâche 2
 
