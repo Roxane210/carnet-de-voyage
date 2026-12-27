@@ -69,8 +69,8 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 
 ### Phase 3 — Jalon 3 : Synchronisation hors-ligne réelle & E2E
 - [x] Tâche 17 : Base IndexedDB (`Dexie.js`), `OfflineSyncRepository` (local-first, timeout 3 s, 3 phases, gestion PDF hors-ligne) et tests `fake-indexeddb` (4 fichiers)
-- [ ] Tâche 18 : Tests E2E Playwright des 5 CUJs (mode avion, rendu `<canvas>` PDF, pièces jointes hors-ligne, conflits 2 appareils) (2 fichiers)
-- [ ] **Checkpoint Jalon 3 (Recette complète & Gouvernance finale) :** Tous tests unitaires, d'intégration et E2E au vert, test réel sur Pixel 8 via `https://<nas>.<tailnet>.ts.net`, incrément de version + `CHANGELOG.md`, `egm-drift-report` et note Second Cerveau.
+- [x] Tâche 18 : Tests E2E Playwright des 5 CUJs (mode avion, rendu `<canvas>` PDF, pièces jointes hors-ligne, conflits 2 appareils) (2 fichiers)
+- [ ] **Checkpoint Jalon 3 (Recette complète & Gouvernance finale) :** Tous tests unitaires, d'intégration et E2E au vert (`typecheck`, `lint`, `build`, couvertures ≥ 85 %, Playwright E2E 2/2) ; reste validation manuelle sur matériel réel (build Docker sur NAS Synology + test physique Pixel 8 via `https://<nas>.<tailnet>.ts.net`). Version passée à `1.0.0`, `CHANGELOG.md`, `egm-drift-report` et note Second Cerveau produits.
 
 ## Risques et mitigations
 

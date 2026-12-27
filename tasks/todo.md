@@ -454,13 +454,13 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Écrire et exécuter la suite E2E Playwright contre le serveur réel afin de valider tous les parcours critiques de bout en bout, y compris en mode hors-ligne strict et sur deux appareils concurrents.
 
 **Critères d'acceptation :**
-- [ ] Valide la création d'un roadbook + segments km/durée entre hébergements (CUJ 1) et l'ajout d'un POI + lien Google Maps (CUJ 2).
-- [ ] Valide le clic « Préparer les PDF hors-ligne », la coupure réseau (`context.setOffline(true)`), l'affichage immédiat des données texte et le rendu `<canvas>` d'un billet PDF sans réseau (CUJ 3).
-- [ ] Valide l'ajout/suppression d'une pièce jointe et l'ajout d'une dépense hors-ligne puis leur synchronisation à la reconnexion (CUJ 4) ainsi que les liens itinéraires Google Maps (CUJ 5).
-- [ ] Valide l'édition concurrente depuis deux contextes navigateur (Pixel 8 + Tablette), y compris suppression vs modification, jusqu'à l'arbitrage complet et la cohérence finale.
+- [x] Valide la création d'un roadbook + segments km/durée entre hébergements (CUJ 1) et l'ajout d'un POI + lien Google Maps (CUJ 2).
+- [x] Valide le clic « Préparer les PDF hors-ligne », la coupure réseau (`context.setOffline(true)`), l'affichage immédiat des données texte et le rendu `<canvas>` d'un billet PDF sans réseau (CUJ 3).
+- [x] Valide l'ajout/suppression d'une pièce jointe et l'ajout d'une dépense hors-ligne puis leur synchronisation à la reconnexion (CUJ 4) ainsi que les liens itinéraires Google Maps (CUJ 5).
+- [x] Valide l'édition concurrente depuis deux contextes navigateur (Pixel 8 + Tablette), y compris suppression vs modification, jusqu'à l'arbitrage complet et la cohérence finale.
 
 **Vérification :**
-- [ ] `npm run test:e2e` passe intégralement en simulation mobile Pixel 8 et desktop.
+- [x] `npm run test:e2e` passe intégralement en simulation mobile Pixel 8 et desktop.
 
 **Dépendances :** Tâche 17
 
@@ -473,7 +473,7 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 ---
 
 ## Checkpoint Jalon 3 : Recette complète, validation Pixel 8 & gouvernance finale (après Tâches 17–18)
-- [ ] Suite complète au vert : `npm run typecheck`, `npm run lint`, `npm run build`, `npm test -- --coverage` (≥ 85 % sur `shared/src/`, `server/src/services/`, `offline-sync-repository.ts`) et `npm run test:e2e`.
-- [ ] Validation manuelle sur Pixel 8 via `https://<nas>.<tailnet>.ts.net` : installation PWA, « Préparer les PDF hors-ligne », coupure Tailscale puis mode avion, lecture immédiate des textes et rendu `<canvas>` d'un PDF, saisie d'une dépense hors-ligne, puis réactivation Tailscale et vérification sur PC.
-- [ ] Numéro de version incrémenté dans `package.json`, `docker-compose.yml` et `CHANGELOG.md` avant le commit de livraison.
-- [ ] Production de l'`egm-drift-report`, bilan des tests en 5 lignes et note mémoire Second Cerveau dans `00_INBOX_CERVEAU/`.
+- [x] Suite complète au vert : `npm run typecheck`, `npm run lint`, `npm run build`, `npm test -- --coverage` (≥ 85 % sur `shared/src/`, `server/src/services/`, `offline-sync-repository.ts`) et `npm run test:e2e`.
+- [ ] Validation manuelle sur Pixel 8 via `https://<nas>.<tailnet>.ts.net` : installation PWA, « Préparer les PDF hors-ligne », coupure Tailscale puis mode avion, lecture immédiate des textes et rendu `<canvas>` d'un PDF, saisie d'une dépense hors-ligne, puis réactivation Tailscale et vérification sur PC (ainsi que `docker compose build` / `up -d` sur le NAS Synology).
+- [x] Numéro de version incrémenté dans `package.json`, `docker-compose.yml` et `CHANGELOG.md` avant le commit de livraison.
+- [x] Production de l'`egm-drift-report`, bilan des tests en 5 lignes et note mémoire Second Cerveau dans `00_INBOX_CERVEAU/`.

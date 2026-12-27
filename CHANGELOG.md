@@ -3,6 +3,16 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.0.0] - 2026-12-27
+
+### Ajouté
+- Base locale IndexedDB (`Dexie.js` dans `web/src/data/indexeddb.ts`) et moteur `OfflineSyncRepository` (`web/src/data/offline-sync-repository.ts`) branché par défaut dans `web/src/main.tsx` : lecture/écriture strictement local-first, timeout réseau `3000 ms` via `AbortController` lorsque Tailscale est inactif, synchronisation 3 phases ordonnées (`push` parents→enfants, `local_blob_outbox` idempotente, `pull` atomique avec curseur `last_server_seq`), gestion à la demande « Préparer les PDF hors-ligne » / « Libérer l'espace des PDF » avec `navigator.storage.persist()`.
+- Tests unitaires `OfflineSyncRepository` (`fake-indexeddb`, couverture de branches ≥ 85 %) validant démarrage hors-ligne, timeout 3 s Tailscale, arbitrage de conflits et téléchargement sélectif des PDF.
+- Suite E2E Playwright (`e2e/playwright.config.ts`, `e2e/tests/offline-and-conflicts.spec.ts`) validant les CUJs 1 à 5 contre le serveur réel : roadbook, trajets entre hébergements, POI + Google Maps, mise en cache et rendu `<canvas>` PDF en mode avion strict, ajout/suppression hors-ligne puis synchro, et arbitrage multi-appareils (Pixel 8 + Tablette) dont suppression vs modification.
+
+### Modifié
+- Mise à jour de `better-sqlite3` vers `^13.2.0` (`engines.node: >=22`) pour compatibilité native sans crash sous Node.js 24 (en plus de Node 22 dans Docker).
+
 ## [0.4.0] - 2026-12-27
 
 ### Ajouté
