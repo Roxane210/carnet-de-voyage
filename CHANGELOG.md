@@ -3,6 +3,11 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.0.2] - 2026-12-27
+
+### Corrigé
+- Utilisation de `npm ci --ignore-scripts` dans [Dockerfile](./Dockerfile) (étapes `builder` et `runner`) + test de chargement SQLite en fin de build : empêche `npm 10` (`node:22-bookworm-slim`) de tenter `node-gyp rebuild` sans Python alors que `better-sqlite3@13.2.0` embarque déjà ses binaires précompilés Linux (`prebuilds/`).
+
 ## [1.0.1] - 2026-12-27
 
 ### Modifié

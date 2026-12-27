@@ -7,7 +7,7 @@ COPY shared/package.json shared/tsconfig.json ./shared/
 COPY web/package.json web/tsconfig.json ./web/
 COPY server/package.json server/tsconfig.json ./server/
 
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY shared ./shared
 COPY web ./web
@@ -30,7 +30,7 @@ COPY shared/package.json ./shared/
 COPY web/package.json ./web/
 COPY server/package.json ./server/
 
-RUN npm ci --omit=dev --workspace=@carnet-de-route/shared --workspace=@carnet-de-route/server && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts --workspace=@carnet-de-route/shared --workspace=@carnet-de-route/server && npm cache clean --force && node -e "import('better-sqlite3').then((m) => { const db = new m.default(':memory:'); db.close(); })"
 
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/web/dist ./web/dist
