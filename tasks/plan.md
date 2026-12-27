@@ -55,7 +55,7 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 - [x] Tâche 7 : Contrat `DataRepository`, jeu de données réaliste et `MockRepository` avec simulation de conflit (3 fichiers)
 - [x] Tâche 8 : Coquille applicative, barre d'état, page liste des voyages et layout 4 onglets (5 fichiers)
 - [x] Tâche 9 : Onglet 1 Roadbook chronologique (heures locales murales + segments hébergements) et tests UI (4 fichiers)
-- [ ] Tâche 10 : Onglet 2 Réservations & Documents et visionneuse PDF `<canvas>` via `pdfjs-dist` (2 fichiers)
+- [x] Tâche 10 : Onglet 2 Réservations & Documents et visionneuse PDF `<canvas>` via `pdfjs-dist` (2 fichiers)
 - [ ] Tâche 11 : Onglet 3 Carte OpenStreetMap (`L.divIcon`) & POI, Onglet 4 Budget (€) et modale d'arbitrage de conflits (3 fichiers)
 - [ ] **Checkpoint Jalon 1 (Validation humaine UX) :** Prototype navigable validé en mode `mock` sur PC, tablette et mobile avant tout branchement serveur.
 

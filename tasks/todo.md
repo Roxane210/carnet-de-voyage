@@ -245,11 +245,11 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter le coffre des réservations et documents avec copie rapide des références et rendu local des PDF sur `<canvas>` via `pdfjs-dist` (compatible Chrome Android hors-ligne).
 
 **Critères d'acceptation :**
-- [ ] `BookingsDocumentsTab.tsx` filtre hébergements, vols, trains et locations, propose « Copier la référence » en 1 tap et permet l'ajout/suppression de PDF/images (≤ 20 Mo).
-- [ ] `AttachmentViewerModal.tsx` rend les images et les PDF dans un `<canvas>` via `pdfjs-dist` (aucune `iframe` ni `<object>`), avec navigation multi-pages et bouton « Télécharger / Ouvrir dans une app externe ».
+- [x] `BookingsDocumentsTab.tsx` filtre hébergements, vols, trains et locations, propose « Copier la référence » en 1 tap et permet l'ajout/suppression de PDF/images (≤ 20 Mo).
+- [x] `AttachmentViewerModal.tsx` rend les images et les PDF dans un `<canvas>` via `pdfjs-dist` (aucune `iframe` ni `<object>`), avec navigation multi-pages et bouton « Télécharger / Ouvrir dans une app externe ».
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=web` et `npm run build --workspace=web` passent, et le worker `.mjs` PDF.js est bien présent dans le bundle `web/dist` précaché par Workbox.
+- [x] `npm run typecheck --workspace=web` et `npm run build --workspace=web` passent, et le worker `.mjs` PDF.js est bien présent dans le bundle `web/dist` précaché par Workbox.
 
 **Dépendances :** Tâche 8
 

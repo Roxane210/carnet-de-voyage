@@ -1,6 +1,8 @@
-import { computeTripTotals, deriveAccommodationPairs } from '@carnet-de-route/shared';
+import { computeTripTotals, deriveAccommodationPairs, type Attachment } from '@carnet-de-route/shared';
 import { ArrowLeft, CalendarDays, FileText, MapPinned, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { AttachmentViewerModal } from '../components/bookings/AttachmentViewerModal.js';
+import { BookingsDocumentsTab } from '../components/bookings/BookingsDocumentsTab.js';
 import { RoadbookTab } from '../components/roadbook/RoadbookTab.js';
 import type { DataRepository, TripBundle } from '../data/repository.js';
 
@@ -25,6 +27,7 @@ function formatEur(cents: number): string {
 export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPageProps) {
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [activeTab, setActiveTab] = useState<TripTabId>('roadbook');
+  const [viewingAttachment, setViewingAttachment] = useState<Attachment | null>(null);
 
   const loadBundle = useCallback(async () => {
     const loaded = await repository.getTripBundle(tripId);
@@ -114,14 +117,36 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
         </button>
       </nav>
 
-      {activeTab === 'roadbook' ? (
-        <RoadbookTab repository={repository} bundle={bundle} />
-      ) : (
+      {activeTab === 'roadbook' && (
+        <RoadbookTab
+          repository={repository}
+          bundle={bundle}
+          onOpenAttachment={(att) => setViewingAttachment(att)}
+        />
+      )}
+
+      {activeTab === 'bookings' && (
+        <BookingsDocumentsTab
+          repository={repository}
+          bundle={bundle}
+          onOpenAttachment={(att) => setViewingAttachment(att)}
+        />
+      )}
+
+      {(activeTab === 'map' || activeTab === 'budget') && (
         <section className="card">
           <p style={{ margin: 0, color: 'var(--muted)' }}>
-            Onglet actif : <strong>{activeTab}</strong> (sera branché dans les tâches 10 et 11).
+            Onglet actif : <strong>{activeTab}</strong> (sera branché dans la tâche 11).
           </p>
         </section>
+      )}
+
+      {viewingAttachment && (
+        <AttachmentViewerModal
+          repository={repository}
+          attachment={viewingAttachment}
+          onClose={() => setViewingAttachment(null)}
+        />
       )}
     </main>
   );
