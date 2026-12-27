@@ -3,6 +3,11 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.0.1] - 2026-12-27
+
+### Modifié
+- Ajout de `pull_policy: build` dans [docker-compose.yml](./docker-compose.yml) afin de forcer la construction locale de l'image depuis le `Dockerfile` lors d'un déploiement GitOps sous Arcane (sans tentative de `docker pull` sur un registre distant).
+
 ## [1.0.0] - 2026-12-27
 
 ### Ajouté

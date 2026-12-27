@@ -3,7 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: carnet-de-route:1.0.0
+    pull_policy: build
+    image: carnet-de-route:1.0.1
     container_name: carnet-de-route
     restart: unless-stopped
     ports:
@@ -18,4 +19,4 @@ services:
       - TZ=Europe/Paris
     labels:
       org.opencontainers.image.title: "Carnet de Route"
-      org.opencontainers.image.version: "1.0.0"
+      org.opencontainers.image.version: "1.0.1"
