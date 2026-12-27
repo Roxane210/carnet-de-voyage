@@ -368,12 +368,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Exposer l'ensemble des endpoints REST attendus par la PWA et le healthcheck Docker avec validation Zod des entrées.
 
 **Critères d'acceptation :**
-- [ ] `GET /api/health` retourne `{ status: "ok", version: APP_VERSION, sqlite: "wal" }`.
-- [ ] `POST /api/sync/push` et `GET /api/sync/changes?since=` valident les payloads via `@carnet-de-route/shared`.
-- [ ] `PUT /api/trips/:tripId/attachments/:attachmentId`, `GET /api/attachments/:attachmentId/content`, `DELETE /api/attachments/:attachmentId` et `GET /api/trips/:tripId/export` délèguent aux services dédiés avec codes HTTP corrects (`200`, `400`, `404`, `409`, `413`).
+- [x] `GET /api/health` retourne `{ status: "ok", version: APP_VERSION, sqlite: "wal" }`.
+- [x] `POST /api/sync/push` et `GET /api/sync/changes?since=` valident les payloads via `@carnet-de-route/shared`.
+- [x] `PUT /api/trips/:tripId/attachments/:attachmentId`, `GET /api/attachments/:attachmentId/content`, `DELETE /api/attachments/:attachmentId` et `GET /api/trips/:tripId/export` délèguent aux services dédiés avec codes HTTP corrects (`200`, `400`, `404`, `409`, `413`).
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=server` et `npm run lint` passent.
+- [x] `npm run typecheck --workspace=server` et `npm run lint` passent.
 
 **Dépendances :** Tâche 14
 
