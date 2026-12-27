@@ -392,13 +392,13 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Assembler l'application Fastify servant l'API et le bundle statique `web/dist`, créer le `Dockerfile` multi-stage `node:22-bookworm-slim` et `docker-compose.yml` (`127.0.0.1:3000:3000`), et rédiger le guide utilisateur NAS + Tailscale + Pixel 8.
 
 **Critères d'acceptation :**
-- [ ] `server/src/app.ts` et `server/src/index.ts` servent la PWA avec fallback SPA, planifient le backup quotidien `VACUUM INTO` + purge 30 j et ferment SQLite proprement sur `SIGTERM`/`SIGINT`.
-- [ ] `Dockerfile` utilise `node:22-bookworm-slim`, exécute sous utilisateur non-root `node` et définit `HEALTHCHECK` sur `/api/health`.
-- [ ] `docker-compose.yml` monte `./data:/data`, mappe strictement `127.0.0.1:3000:3000` et porte `org.opencontainers.image.version`.
-- [ ] `docs/USER_GUIDE.md` documente Tailscale sur l'hôte DSM (non conteneurisé), `tailscale serve --bg 3000`, l'installation PWA Android, le hors-ligne Google Maps et Synology Hyper Backup.
+- [x] `server/src/app.ts` et `server/src/index.ts` servent la PWA avec fallback SPA, planifient le backup quotidien `VACUUM INTO` + purge 30 j et ferment SQLite proprement sur `SIGTERM`/`SIGINT`.
+- [x] `Dockerfile` utilise `node:22-bookworm-slim`, exécute sous utilisateur non-root `node` et définit `HEALTHCHECK` sur `/api/health`.
+- [x] `docker-compose.yml` monte `./data:/data`, mappe strictement `127.0.0.1:3000:3000` et porte `org.opencontainers.image.version`.
+- [x] `docs/USER_GUIDE.md` documente Tailscale sur l'hôte DSM (non conteneurisé), `tailscale serve --bg 3000`, l'installation PWA Android, le hors-ligne Google Maps et Synology Hyper Backup.
 
 **Vérification :**
-- [ ] `npm run build` réussit de bout en bout (`shared`, `web`, `server`).
+- [x] `npm run build` réussit de bout en bout (`shared`, `web`, `server`).
 - [ ] `docker compose build` et `docker compose up -d` démarrent sainement ; `GET http://127.0.0.1:3000/api/health` retourne `200`.
 
 **Dépendances :** Tâche 11, Tâche 15
@@ -415,9 +415,10 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 ---
 
 ## Checkpoint Jalon 2 : Serveur NAS & Conteneur Docker (après Tâches 12–16)
-- [ ] `npm run typecheck`, `npm run lint` et `npm run build` passent sans erreur.
-- [ ] `npm test --workspace=server -- --coverage` passe avec ≥ 85 % de couverture sur `server/src/services/`.
-- [ ] Le conteneur Docker `carnet-de-route` démarre et `/api/health` répond `200` avec `sqlite: "wal"`.
+- [x] `npm run typecheck`, `npm run lint` et `npm run build` passent sans erreur.
+- [x] `npm test --workspace=server -- --coverage` passe avec ≥ 85 % de couverture sur `server/src/services/`.
+- [x] Le serveur compilé démarre et `/api/health` répond `200` avec `sqlite: "wal"` (`version: "0.4.0"`).
+- [ ] Validation `docker compose build` + `up -d` sur le NAS Synology (`docker` non installé sur ce poste Windows).
 
 ---
 

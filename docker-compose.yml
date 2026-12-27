@@ -1,0 +1,21 @@
+services:
+  carnet-de-route:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: carnet-de-route:0.4.0
+    container_name: carnet-de-route
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - DATA_DIR=/data
+      - TZ=Europe/Paris
+    labels:
+      org.opencontainers.image.title: "Carnet de Route"
+      org.opencontainers.image.version: "0.4.0"

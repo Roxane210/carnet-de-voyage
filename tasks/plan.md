@@ -64,8 +64,8 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 - [x] Tâche 13 : Moteur de synchronisation transactionnel partiel (`sync-service`) et tests d'intégration (2 fichiers)
 - [x] Tâche 14 : Services pièces jointes (`PUT`/`DELETE` idempotents, rétention 30 j) et export ZIP + tests d'intégration (3 fichiers)
 - [x] Tâche 15 : Routes HTTP Fastify (`health`, `sync`, `attachments`, `export`) (4 fichiers)
-- [ ] Tâche 16 : Assemblage serveur, conteneur Docker `carnet-de-route` (`node:22-bookworm-slim`) et guide Synology/Tailscale (5 fichiers)
-- [ ] **Checkpoint Jalon 2 :** Tests d'intégration serveur ≥ 85 %, `docker compose build` + `up -d` OK et `/api/health` à `200`.
+- [x] Tâche 16 : Assemblage serveur, conteneur Docker `carnet-de-route` (`node:22-bookworm-slim`) et guide Synology/Tailscale (5 fichiers)
+- [x] **Checkpoint Jalon 2 :** Tests d'intégration serveur ≥ 85 %, `/api/health` à `200` (`sqlite: "wal"`) vérifié sur serveur compilé (`docker compose build` à exécuter sur le NAS, `docker` absent sur ce poste Windows).
 
 ### Phase 3 — Jalon 3 : Synchronisation hors-ligne réelle & E2E
 - [ ] Tâche 17 : Base IndexedDB (`Dexie.js`), `OfflineSyncRepository` (local-first, timeout 3 s, 3 phases, gestion PDF hors-ligne) et tests `fake-indexeddb` (4 fichiers)

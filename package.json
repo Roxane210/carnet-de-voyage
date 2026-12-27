@@ -1,6 +1,6 @@
 {
   "name": "carnet-de-route",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Application personnelle et familiale de planification de voyages (NAS Docker + PWA hors-ligne)",
   "private": true,
   "type": "module",

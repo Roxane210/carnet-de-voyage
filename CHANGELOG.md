@@ -3,6 +3,15 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [0.4.0] - 2026-12-27
+
+### Ajouté
+- Serveur NAS Fastify + SQLite WAL (`server/`) avec migrations pré-sauvegardées, snapshots quotidiens cohérents (`VACUUM INTO`, rétention 7 j) et purge des pièces jointes supprimées après 30 jours.
+- Moteur de synchronisation transactionnel partiel (`sync-service.ts`) sans rollback global, gestion `DEFERRED_PARENT_CONFLICT` et conflits suppression vs modification.
+- Stockage sécurisé et idempotent des pièces jointes (`PUT`/`DELETE`, validation MIME, plafond 20 Mo, anti path traversal) et export ZIP autonome par voyage (`export-service.ts`).
+- Routes REST `/api/health`, `/api/sync/*`, `/api/trips/:tripId/attachments/:attachmentId`, `/api/attachments/*` et `/api/trips/:tripId/export`, servant le bundle statique PWA.
+- Conteneur Docker multi-stage `node:22-bookworm-slim` (`Dockerfile`, `docker-compose.yml` lié sur `127.0.0.1:3000`) et guide d'installation Synology/Tailscale/Pixel 8 ([docs/USER_GUIDE.md](./docs/USER_GUIDE.md)).
+
 ## [0.3.0] - 2026-12-27
 
 ### Ajouté
