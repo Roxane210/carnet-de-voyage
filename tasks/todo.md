@@ -323,12 +323,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter la logique serveur de synchronisation (`pushMutations` et `getChangesSince`) gérant le traitement par entité sans rollback global et les conflits suppression vs modification, avec sa suite de tests d'intégration.
 
 **Critères d'acceptation :**
-- [ ] `pushMutations` traite les mutations dans l'ordre parents → enfants sans rollback global : une mutation divergente retourne `CONFLICT` + `server_record` complet, les autres mutations valides du lot sont validées, et les enfants dont le parent vient d'être rejeté reçoivent `DEFERRED_PARENT_CONFLICT`.
-- [ ] Une suppression logique (`deleted_at != NULL`) incrémente `version` et `server_seq` et remonte un conflit si une édition concurrente arrive avec l'ancienne version.
-- [ ] `server/tests/sync-service.test.ts` vérifie ces scénarios sur SQLite temporaire avec ≥ 85 % de couverture de branches.
+- [x] `pushMutations` traite les mutations dans l'ordre parents → enfants sans rollback global : une mutation divergente retourne `CONFLICT` + `server_record` complet, les autres mutations valides du lot sont validées, et les enfants dont le parent vient d'être rejeté reçoivent `DEFERRED_PARENT_CONFLICT`.
+- [x] Une suppression logique (`deleted_at != NULL`) incrémente `version` et `server_seq` et remonte un conflit si une édition concurrente arrive avec l'ancienne version.
+- [x] `server/tests/sync-service.test.ts` vérifie ces scénarios sur SQLite temporaire avec ≥ 85 % de couverture de branches.
 
 **Vérification :**
-- [ ] `npm test --workspace=server -- sync-service.test.ts --coverage` passe.
+- [x] `npm test --workspace=server -- sync-service.test.ts --coverage` passe.
 
 **Dépendances :** Tâche 12
 

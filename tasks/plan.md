@@ -61,7 +61,7 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 
 ### Phase 2 — Jalon 2 : Serveur NAS & Conteneur Docker
 - [x] Tâche 12 : Socle serveur Fastify, configuration, schéma SQLite WAL, migrations pré-sauvegardées et backup `VACUUM INTO` (5 fichiers)
-- [ ] Tâche 13 : Moteur de synchronisation transactionnel partiel (`sync-service`) et tests d'intégration (2 fichiers)
+- [x] Tâche 13 : Moteur de synchronisation transactionnel partiel (`sync-service`) et tests d'intégration (2 fichiers)
 - [ ] Tâche 14 : Services pièces jointes (`PUT`/`DELETE` idempotents, rétention 30 j) et export ZIP + tests d'intégration (3 fichiers)
 - [ ] Tâche 15 : Routes HTTP Fastify (`health`, `sync`, `attachments`, `export`) (4 fichiers)
 - [ ] Tâche 16 : Assemblage serveur, conteneur Docker `carnet-de-route` (`node:22-bookworm-slim`) et guide Synology/Tailscale (5 fichiers)
