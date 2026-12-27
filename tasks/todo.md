@@ -195,12 +195,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Construire l'entrée React, la barre d'état de synchronisation, la page d'accueil des voyages et la navigation par onglets d'un voyage.
 
 **Critères d'acceptation :**
-- [ ] `StatusBar.tsx` affiche l'état de connexion, le compteur de modifications en attente, le libellé d'appareil éditable (« Pixel 8 », « Tablette », « PC »), `APP_VERSION` et le bouton de synchro manuelle.
-- [ ] `TripsListPage.tsx` affiche voyages à venir/en cours/archivés, badges « PDF prêts hors-ligne » / « Mise à jour des PDF requise » + poids local, et boutons « Préparer les PDF hors-ligne », « Libérer l'espace des PDF », « Exporter ZIP » et création de voyage.
-- [ ] `TripLayoutPage.tsx` affiche l'en-tête synthétique (dates, km cumulés entre hébergements, budget consommé) et les 4 onglets principaux.
+- [x] `StatusBar.tsx` affiche l'état de connexion, le compteur de modifications en attente, le libellé d'appareil éditable (« Pixel 8 », « Tablette », « PC »), `APP_VERSION` et le bouton de synchro manuelle.
+- [x] `TripsListPage.tsx` affiche voyages à venir/en cours/archivés, badges « PDF prêts hors-ligne » / « Mise à jour des PDF requise » + poids local, et boutons « Préparer les PDF hors-ligne », « Libérer l'espace des PDF », « Exporter ZIP » et création de voyage.
+- [x] `TripLayoutPage.tsx` affiche l'en-tête synthétique (dates, km cumulés entre hébergements, budget consommé) et les 4 onglets principaux.
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=web` et `npm run build --workspace=web` passent.
+- [x] `npm run typecheck --workspace=web` et `npm run build --workspace=web` passent.
 
 **Dépendances :** Tâche 6, Tâche 7
 
