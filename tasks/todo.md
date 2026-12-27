@@ -272,7 +272,7 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 
 **Vérification :**
 - [x] `npm run typecheck`, `npm run lint`, `npm test` et `npm run build` passent.
-- [ ] Lancement `npm run dev:mock` et parcours complet des 4 onglets + simulation de conflit.
+- [x] Lancement `npm run dev:mock` et parcours complet des 4 onglets + simulation de conflit.
 
 **Dépendances :** Tâche 9, Tâche 10
 
@@ -288,7 +288,7 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 ## Checkpoint Jalon 1 : Validation humaine du prototype visuel Mock-First (après Tâches 5–11)
 - [x] `npm run typecheck`, `npm run lint`, `npm run test` et `npm run build` passent sans erreur.
 - [x] Le worker `.mjs` de `pdfjs-dist` figure dans la liste de précaching générée du Service Worker (`web/dist/sw.js`).
-- [ ] Revue visuelle et ergonomique effectuée par le Product Owner en mode `dev:mock` (PC + simulation mobile Pixel 8 / tablette) : validation des 4 onglets, du rendu PDF `<canvas>`, de la carte/liste hors-ligne et de la modale de conflit avant de coder le serveur.
+- [x] Revue visuelle et ergonomique effectuée par le Product Owner en mode `dev:mock` (PC + simulation mobile Pixel 8 / tablette) : validation des 4 onglets, du rendu PDF `<canvas>`, de la carte/liste hors-ligne et de la modale de conflit avant de coder le serveur.
 
 ---
 
@@ -299,11 +299,11 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Initialiser le workspace `server/`, la configuration runtime, le schéma SQLite initial (avec clés étrangères polymorphes limitées à `trip_id`) et le module base de données gérant migrations pré-sauvegardées, `VACUUM INTO` et purge 30 j.
 
 **Critères d'acceptation :**
-- [ ] `server/src/db/schema.sql` crée toutes les tables, les index `(trip_id, deleted_at)` et `(server_seq)`, et limite les `FOREIGN KEY` SQL des tables polymorphes `attachments` et `budget_items` à `trip_id`.
-- [ ] `server/src/db/database.ts` active `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, crée un backup pré-migration avant toute migration, exécute `VACUUM INTO` (rétention 7 j) et purge les fichiers physiques marqués `deleted_at` depuis plus de 30 jours.
+- [x] `server/src/db/schema.sql` crée toutes les tables, les index `(trip_id, deleted_at)` et `(server_seq)`, et limite les `FOREIGN KEY` SQL des tables polymorphes `attachments` et `budget_items` à `trip_id`.
+- [x] `server/src/db/database.ts` active `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, crée un backup pré-migration avant toute migration, exécute `VACUUM INTO` (rétention 7 j) et purge les fichiers physiques marqués `deleted_at` depuis plus de 30 jours.
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=server` passe sans erreur.
+- [x] `npm run typecheck --workspace=server` passe sans erreur.
 
 **Dépendances :** Tâche 4
 
