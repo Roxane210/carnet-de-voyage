@@ -220,13 +220,13 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter l'onglet Roadbook jour par jour avec affichage des heures locales murales, blocs trajets entre hébergements, alerte de nuitée intermédiaire et formulaire guidé de création/édition, plus les tests UI associés.
 
 **Critères d'acceptation :**
-- [ ] `RoadbookTab.tsx` regroupe chronologiquement vols/trains (heures locales sans décalage UTC), locations, hébergements, activités et pièces jointes en 1 tap.
-- [ ] `AccommodationLegCard.tsx` affiche chaque paire consécutive `N → N+1` (distance km, durée, bouton « Ouvrir l'itinéraire dans Google Maps », édition de `travel_date` et indicateur de nuitées intermédiaires).
-- [ ] `ItemFormDrawer.tsx` permet d'ajouter/modifier toute entité du roadbook avec extraction automatique de coordonnées si une URL Google Maps est collée.
-- [ ] `web/tests/roadbook-ui.test.tsx` vérifie l'affichage des heures locales sans décalage et le rendu des segments entre hébergements.
+- [x] `RoadbookTab.tsx` regroupe chronologiquement vols/trains (heures locales sans décalage UTC), locations, hébergements, activités et pièces jointes en 1 tap.
+- [x] `AccommodationLegCard.tsx` affiche chaque paire consécutive `N → N+1` (distance km, durée, bouton « Ouvrir l'itinéraire dans Google Maps », édition de `travel_date` et indicateur de nuitées intermédiaires).
+- [x] `ItemFormDrawer.tsx` permet d'ajouter/modifier toute entité du roadbook avec extraction automatique de coordonnées si une URL Google Maps est collée.
+- [x] `web/tests/roadbook-ui.test.tsx` vérifie l'affichage des heures locales sans décalage et le rendu des segments entre hébergements.
 
 **Vérification :**
-- [ ] `npm test --workspace=web` passe sans erreur.
+- [x] `npm test --workspace=web` passe sans erreur.
 
 **Dépendances :** Tâche 8
 

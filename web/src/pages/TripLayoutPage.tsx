@@ -1,6 +1,7 @@
 import { computeTripTotals, deriveAccommodationPairs } from '@carnet-de-route/shared';
 import { ArrowLeft, CalendarDays, FileText, MapPinned, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { RoadbookTab } from '../components/roadbook/RoadbookTab.js';
 import type { DataRepository, TripBundle } from '../data/repository.js';
 
 export type TripTabId = 'roadbook' | 'bookings' | 'map' | 'budget';
@@ -113,11 +114,15 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
         </button>
       </nav>
 
-      <section className="card">
-        <p style={{ margin: 0, color: 'var(--muted)' }}>
-          Onglet actif : <strong>{activeTab}</strong> (sera branché dans les tâches 9 à 11).
-        </p>
-      </section>
+      {activeTab === 'roadbook' ? (
+        <RoadbookTab repository={repository} bundle={bundle} />
+      ) : (
+        <section className="card">
+          <p style={{ margin: 0, color: 'var(--muted)' }}>
+            Onglet actif : <strong>{activeTab}</strong> (sera branché dans les tâches 10 et 11).
+          </p>
+        </section>
+      )}
     </main>
   );
 }
