@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+data
+.git
+.gitignore
+e2e
+playwright-report
+test-results
+*.db
+*.db-shm
+*.db-wal
+tasks
+docs/architecture
+.env
+.env.*

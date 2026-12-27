@@ -39,13 +39,13 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Mettre en place l'outillage de linting/formatage commun à tout le monorepo et les règles d'exclusion du contexte de build Docker.
 
 **Critères d'acceptation :**
-- [ ] `eslint.config.mjs` configure ESLint 9 flat config pour TypeScript et React.
-- [ ] `.prettierrc` définit les règles de formatage uniformes du projet.
-- [ ] `.dockerignore` exclut `node_modules/`, `dist/`, `data/`, `.git/`, `e2e/` et les fichiers locaux temporaires.
+- [x] `eslint.config.mjs` configure ESLint 9 flat config pour TypeScript et React.
+- [x] `.prettierrc` définit les règles de formatage uniformes du projet.
+- [x] `.dockerignore` exclut `node_modules/`, `dist/`, `data/`, `.git/`, `e2e/` et les fichiers locaux temporaires.
 
 **Vérification :**
-- [ ] `npm run lint -- --help` ou vérification syntaxique de `eslint.config.mjs` valide.
-- [ ] Vérification visuelle de `.prettierrc` et `.dockerignore`.
+- [x] `npm run lint -- --help` ou vérification syntaxique de `eslint.config.mjs` valide.
+- [x] Vérification visuelle de `.prettierrc` et `.dockerignore`.
 
 **Dépendances :** Tâche 1
 
