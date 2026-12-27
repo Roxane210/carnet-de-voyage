@@ -46,8 +46,8 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 - [x] Tâche 1 : Gouvernance projet et configuration racine du monorepo (5 fichiers)
 - [x] Tâche 2 : Qualité de code (ESLint/Prettier) et exclusions Docker (3 fichiers)
 - [x] Tâche 3 : Modèles Zod et contrat du protocole de synchronisation dans `shared/` (4 fichiers)
-- [ ] Tâche 4 : Logique métier pure Google Maps + roadbook et tests unitaires `shared/` (5 fichiers)
-- [ ] **Checkpoint Jalon 0 :** `typecheck`, `lint`, `build` et tests unitaires `shared/` (≥ 85 % couverture) passent.
+- [x] Tâche 4 : Logique métier pure Google Maps + roadbook et tests unitaires `shared/` (5 fichiers)
+- [x] **Checkpoint Jalon 0 :** `typecheck`, `lint`, `build` et tests unitaires `shared/` (≥ 85 % couverture) passent.
 
 ### Phase 1 — Jalon 1 : Prototype visuel Mock-First
 - [ ] Tâche 5 : Configuration Vite + PWA (`vite-plugin-pwa`, manifest « Carnet de Route », précaching `.mjs`) (4 fichiers)

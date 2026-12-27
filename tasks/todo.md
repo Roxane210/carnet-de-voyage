@@ -87,14 +87,14 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter les fonctions pures de génération/parsing de liens Google Maps et de calcul du roadbook (paires d'hébergements consécutives, nuitées intermédiaires, totaux km/durée/budget) avec leur suite de tests Vitest.
 
 **Critères d'acceptation :**
-- [ ] `parseGoogleMapsCoordinates(url)` extrait correctement `lat`/`lng` pour `@lat,lng`, `!3dlat!4dlng`, `?q=lat,lng`, `destination=lat,lng`, `ll=lat,lng`, et retourne `null` proprement sur lien court `maps.app.goo.gl/...`.
-- [ ] `deriveAccommodationPairs` ordonne les hébergements, fixe `travel_date = check_out_date(N)` par défaut et signale les nuitées intermédiaires lorsque `check_out_date(N) < check_in_date(N+1)`.
-- [ ] `computeTripTotals` additionne km, durées et centimes prévus/réels/écart sans erreur d'arrondi flottant.
-- [ ] Les tests Vitest couvrent au moins 85 % des branches de `shared/src/`.
+- [x] `parseGoogleMapsCoordinates(url)` extrait correctement `lat`/`lng` pour `@lat,lng`, `!3dlat!4dlng`, `?q=lat,lng`, `destination=lat,lng`, `ll=lat,lng`, et retourne `null` proprement sur lien court `maps.app.goo.gl/...`.
+- [x] `deriveAccommodationPairs` ordonne les hébergements, fixe `travel_date = check_out_date(N)` par défaut et signale les nuitées intermédiaires lorsque `check_out_date(N) < check_in_date(N+1)`.
+- [x] `computeTripTotals` additionne km, durées et centimes prévus/réels/écart sans erreur d'arrondi flottant.
+- [x] Les tests Vitest couvrent au moins 85 % des branches de `shared/src/`.
 
 **Vérification :**
-- [ ] `npm test --workspace=shared -- --coverage` passe avec couverture branches ≥ 85 %.
-- [ ] `npm run build --workspace=shared` et `npm run lint` passent sans erreur.
+- [x] `npm test --workspace=shared -- --coverage` passe avec couverture branches ≥ 85 %.
+- [x] `npm run build --workspace=shared` et `npm run lint` passent sans erreur.
 
 **Dépendances :** Tâche 3
 
@@ -110,10 +110,10 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 ---
 
 ## Checkpoint Jalon 0 : Socle & Contrats partagés (après Tâches 1–4)
-- [ ] `npm install` et `npm run typecheck` passent sans erreur.
-- [ ] `npm run lint` passe sans erreur.
-- [ ] `npm test --workspace=shared -- --coverage` passe avec ≥ 85 % de couverture.
-- [ ] `npm run build --workspace=shared` réussit.
+- [x] `npm install` et `npm run typecheck` passent sans erreur.
+- [x] `npm run lint` passe sans erreur.
+- [x] `npm test --workspace=shared -- --coverage` passe avec ≥ 85 % de couverture.
+- [x] `npm run build --workspace=shared` réussit.
 
 ---
 
