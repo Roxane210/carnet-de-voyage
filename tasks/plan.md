@@ -51,7 +51,7 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 
 ### Phase 1 — Jalon 1 : Prototype visuel Mock-First
 - [x] Tâche 5 : Configuration Vite + PWA (`vite-plugin-pwa`, manifest « Carnet de Route », précaching `.mjs`) (4 fichiers)
-- [ ] Tâche 6 : Icônes PWA Android et design system adaptatif mobile/tablette/PC (5 fichiers)
+- [x] Tâche 6 : Icônes PWA Android et design system adaptatif mobile/tablette/PC (5 fichiers)
 - [ ] Tâche 7 : Contrat `DataRepository`, jeu de données réaliste et `MockRepository` avec simulation de conflit (3 fichiers)
 - [ ] Tâche 8 : Coquille applicative, barre d'état, page liste des voyages et layout 4 onglets (5 fichiers)
 - [ ] Tâche 9 : Onglet 1 Roadbook chronologique (heures locales murales + segments hébergements) et tests UI (4 fichiers)

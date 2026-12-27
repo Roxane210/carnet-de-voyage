@@ -148,11 +148,11 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Fournir les icônes PWA dédiées « Carnet de Route » et les feuilles de style responsives adaptées au Pixel 8 (zones tactiles ≥ 44 px, barre d'onglets basse), à la tablette et au PC.
 
 **Critères d'acceptation :**
-- [ ] Les 3 icônes PNG (`192x192`, `512x512`, `maskable 512x512`) existent dans `web/public/icons/` aux dimensions exactes attendues par le manifeste PWA.
-- [ ] `tokens.css` et `app.css` assurent lisibilité en extérieur, zones tactiles ≥ 44 px sur mobile et disposition double colonne sur tablette/desktop.
+- [x] Les 3 icônes PNG (`192x192`, `512x512`, `maskable 512x512`) existent dans `web/public/icons/` aux dimensions exactes attendues par le manifeste PWA.
+- [x] `tokens.css` et `app.css` assurent lisibilité en extérieur, zones tactiles ≥ 44 px sur mobile et disposition double colonne sur tablette/desktop.
 
 **Vérification :**
-- [ ] Vérification des dimensions des icônes et validation CSS lors du build Vite.
+- [x] Vérification des dimensions des icônes et validation CSS lors du build Vite.
 
 **Dépendances :** Tâche 5
 
