@@ -345,12 +345,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter le stockage sécurisé des pièces jointes (`PUT` et `DELETE` idempotents, contrôle MIME/20 Mo, vérification parente, rétention physique 30 j) et la génération d'archive ZIP autonome par voyage.
 
 **Critères d'acceptation :**
-- [ ] `attachment-service.ts` n'accepte que `pdf`, `jpeg`, `png`, `webp` ≤ 20 Mo, vérifie l'existence active du parent, renomme en `/data/files/<uuid>.<ext_validee>`, assure l'idempotence `PUT` par `(attachmentId, sha256)` (`200 OK` si identique, `409` si hash différent) et `DELETE` idempotent (`200 OK` si déjà supprimé, soft-delete + nouveau `server_seq`).
-- [ ] `export-service.ts` génère un ZIP contenant `trip-export.json` et le dossier `documents/` des pièces jointes actives.
-- [ ] `server/tests/attachment-service.test.ts` vérifie idempotence `PUT`/`DELETE`, rejet MIME/taille/path traversal, `VACUUM INTO`, purge > 30 j et export ZIP (≥ 85 % couverture).
+- [x] `attachment-service.ts` n'accepte que `pdf`, `jpeg`, `png`, `webp` ≤ 20 Mo, vérifie l'existence active du parent, renomme en `/data/files/<uuid>.<ext_validee>`, assure l'idempotence `PUT` par `(attachmentId, sha256)` (`200 OK` si identique, `409` si hash différent) et `DELETE` idempotent (`200 OK` si déjà supprimé, soft-delete + nouveau `server_seq`).
+- [x] `export-service.ts` génère un ZIP contenant `trip-export.json` et le dossier `documents/` des pièces jointes actives.
+- [x] `server/tests/attachment-service.test.ts` vérifie idempotence `PUT`/`DELETE`, rejet MIME/taille/path traversal, `VACUUM INTO`, purge > 30 j et export ZIP (≥ 85 % couverture).
 
 **Vérification :**
-- [ ] `npm test --workspace=server -- --coverage` passe avec couverture branches ≥ 85 % sur `server/src/services/`.
+- [x] `npm test --workspace=server -- --coverage` passe avec couverture branches ≥ 85 % sur `server/src/services/`.
 
 **Dépendances :** Tâche 13
 

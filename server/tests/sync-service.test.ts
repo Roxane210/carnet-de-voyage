@@ -336,5 +336,88 @@ describe('sync-service', () => {
         },
       ]),
     ).toThrow(SyncValidationError);
+
+    // Création valide puis mise à jour invalide + budget lié à un parent en conflit
+    pushMutations(db, [
+      {
+        entity_type: 'trips',
+        entity_id: TRIP_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: { title: 'Valide', start_date: '2026-07-10', end_date: '2026-07-15', notes: null },
+      },
+      {
+        entity_type: 'places_activities',
+        entity_id: PLACE_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: {
+          trip_id: TRIP_ID,
+          day_date: '2026-07-10',
+          start_local_time: '10:00',
+          title: 'Musée',
+          category: 'sight',
+          description: null,
+          address: null,
+          lat: null,
+          lng: null,
+          maps_url: null,
+          status: 'planned',
+          notes: null,
+        },
+      },
+    ]);
+
+    expect(() =>
+      pushMutations(db, [
+        {
+          entity_type: 'trips',
+          entity_id: TRIP_ID,
+          base_version: 1,
+          device_label: 'PC',
+          payload: { start_date: 'invalide' },
+        },
+      ]),
+    ).toThrow(SyncValidationError);
+
+    // Conflit sur PLACE_ID (version 1 -> 2 côté PC, puis Pixel 8 pousse base_version=1 + budget lié)
+    pushMutations(db, [
+      {
+        entity_type: 'places_activities',
+        entity_id: PLACE_ID,
+        base_version: 1,
+        device_label: 'PC',
+        payload: { title: 'Musée v2' },
+      },
+    ]);
+    const BUDGET_ID = '55555555-5555-4555-8555-555555555501';
+    const deferredBudgetRes = pushMutations(db, [
+      {
+        entity_type: 'places_activities',
+        entity_id: PLACE_ID,
+        base_version: 1,
+        device_label: 'Pixel 8',
+        payload: { title: 'Musée Pixel' },
+      },
+      {
+        entity_type: 'budget_items',
+        entity_id: BUDGET_ID,
+        base_version: 0,
+        device_label: 'Pixel 8',
+        payload: {
+          trip_id: TRIP_ID,
+          category: 'activity',
+          label: 'Billet',
+          planned_eur_cents: 1500,
+          actual_eur_cents: 1500,
+          expense_date: '2026-07-10',
+          linked_entity_type: 'places_activities',
+          linked_entity_id: PLACE_ID,
+          notes: null,
+        },
+      },
+    ]);
+    expect(deferredBudgetRes.results[1]?.status).toBe('DEFERRED_PARENT_CONFLICT');
+    expect(getChangesSince(db, -5).changes.trips).toHaveLength(1);
   });
 });
