@@ -8,7 +8,7 @@ coverage/
 *.tsbuildinfo
 
 # Données locales NAS / SQLite / pièces jointes
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal

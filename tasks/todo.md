@@ -172,12 +172,12 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Définir l'abstraction `DataRepository` utilisée par toute l'interface et implémenter le mode Mock-First avec un voyage complet et un scénario de conflit simulable.
 
 **Critères d'acceptation :**
-- [ ] `web/src/data/repository.ts` expose toutes les opérations CRUD (voyages, hébergements, trajets, réservations, POI/étapes, budget, pièces jointes, conflits, état hors-ligne et export).
-- [ ] `web/src/data/mock-seed.ts` contient un voyage réaliste (vols en heures locales, location voiture, 3 hébergements dont 1 nuit intermédiaire, segments km/durée, POI avec et sans coordonnées, budget prévu/réel, PDF exemple embarqué).
-- [ ] `web/src/data/mock-repository.ts` persiste les modifications en mémoire/localStorage session et permet de déclencher un conflit simulé (modification concurrente + suppression vs modification).
+- [x] `web/src/data/repository.ts` expose toutes les opérations CRUD (voyages, hébergements, trajets, réservations, POI/étapes, budget, pièces jointes, conflits, état hors-ligne et export).
+- [x] `web/src/data/mock-seed.ts` contient un voyage réaliste (vols en heures locales, location voiture, 3 hébergements dont 1 nuit intermédiaire, segments km/durée, POI avec et sans coordonnées, budget prévu/réel, PDF exemple embarqué).
+- [x] `web/src/data/mock-repository.ts` persiste les modifications en mémoire/localStorage session et permet de déclencher un conflit simulé (modification concurrente + suppression vs modification).
 
 **Vérification :**
-- [ ] `npm run typecheck --workspace=web` passe sans erreur.
+- [x] `npm run typecheck --workspace=web` passe sans erreur.
 
 **Dépendances :** Tâche 4, Tâche 5
 
