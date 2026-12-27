@@ -68,7 +68,7 @@ Suivi détaillé (critères d'acceptation, commandes de vérification, fichiers 
 - [x] **Checkpoint Jalon 2 :** Tests d'intégration serveur ≥ 85 %, `/api/health` à `200` (`sqlite: "wal"`) vérifié sur serveur compilé (`docker compose build` à exécuter sur le NAS, `docker` absent sur ce poste Windows).
 
 ### Phase 3 — Jalon 3 : Synchronisation hors-ligne réelle & E2E
-- [ ] Tâche 17 : Base IndexedDB (`Dexie.js`), `OfflineSyncRepository` (local-first, timeout 3 s, 3 phases, gestion PDF hors-ligne) et tests `fake-indexeddb` (4 fichiers)
+- [x] Tâche 17 : Base IndexedDB (`Dexie.js`), `OfflineSyncRepository` (local-first, timeout 3 s, 3 phases, gestion PDF hors-ligne) et tests `fake-indexeddb` (4 fichiers)
 - [ ] Tâche 18 : Tests E2E Playwright des 5 CUJs (mode avion, rendu `<canvas>` PDF, pièces jointes hors-ligne, conflits 2 appareils) (2 fichiers)
 - [ ] **Checkpoint Jalon 3 (Recette complète & Gouvernance finale) :** Tous tests unitaires, d'intégration et E2E au vert, test réel sur Pixel 8 via `https://<nas>.<tailnet>.ts.net`, incrément de version + `CHANGELOG.md`, `egm-drift-report` et note Second Cerveau.
 

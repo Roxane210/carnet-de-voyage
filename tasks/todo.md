@@ -429,13 +429,13 @@ Spécification de référence : [docs/architecture/design_draft_carnet_de_route.
 **Description :** Implémenter le schéma local IndexedDB (`Dexie.js`) et le moteur `OfflineSyncRepository` garantissant un démarrage strict local-first, un timeout de `3000 ms` quand Tailscale est inactif, la synchronisation 3 phases ordonnées et la gestion à la demande des PDF hors-ligne, puis le brancher dans `web/src/main.tsx`.
 
 **Critères d'acceptation :**
-- [ ] Toutes les lectures/écritures UI passent immédiatement par IndexedDB (aucun blocage au démarrage même sans réseau ni Tailscale) ; les requêtes réseau arrière-plan expirent à `3000 ms` via `AbortController`.
-- [ ] La synchronisation exécute strictement Phase 1 (`push` parents → enfants) → Phase 2 (`local_blob_outbox` `upload`/`delete` idempotents) → Phase 3 (`pull` + avancée `last_server_seq` dans une seule transaction IndexedDB).
-- [ ] `prepareTripOffline()` demande `navigator.storage.persist()` et télécharge les Blobs manquants ; `freeTripOfflineStorage()` purge uniquement les Blobs en gardant toutes les données texte ; l'état « PDF prêts hors-ligne » vs « Mise à jour des PDF requise » se calcule dynamiquement.
-- [ ] `web/tests/offline-sync-repository.test.ts` (avec `fake-indexeddb`) valide le cas Tailscale coupé (`navigator.onLine === true` + timeout 3 s), la transaction atomique, l'arbitrage de conflit et la gestion des PDF avec ≥ 85 % de couverture.
+- [x] Toutes les lectures/écritures UI passent immédiatement par IndexedDB (aucun blocage au démarrage même sans réseau ni Tailscale) ; les requêtes réseau arrière-plan expirent à `3000 ms` via `AbortController`.
+- [x] La synchronisation exécute strictement Phase 1 (`push` parents → enfants) → Phase 2 (`local_blob_outbox` `upload`/`delete` idempotents) → Phase 3 (`pull` + avancée `last_server_seq` dans une seule transaction IndexedDB).
+- [x] `prepareTripOffline()` demande `navigator.storage.persist()` et télécharge les Blobs manquants ; `freeTripOfflineStorage()` purge uniquement les Blobs en gardant toutes les données texte ; l'état « PDF prêts hors-ligne » vs « Mise à jour des PDF requise » se calcule dynamiquement.
+- [x] `web/tests/offline-sync-repository.test.ts` (avec `fake-indexeddb`) valide le cas Tailscale coupé (`navigator.onLine === true` + timeout 3 s), la transaction atomique, l'arbitrage de conflit et la gestion des PDF avec ≥ 85 % de couverture.
 
 **Vérification :**
-- [ ] `npm test --workspace=web -- --coverage` passe avec couverture branches ≥ 85 % sur `web/src/data/offline-sync-repository.ts`.
+- [x] `npm test --workspace=web -- --coverage` passe avec couverture branches ≥ 85 % sur `web/src/data/offline-sync-repository.ts`.
 
 **Dépendances :** Tâche 11, Tâche 16
 
