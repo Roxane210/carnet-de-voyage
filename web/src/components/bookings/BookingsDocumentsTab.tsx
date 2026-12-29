@@ -121,19 +121,15 @@ export function BookingsDocumentsTab({
       return;
     }
     await repository.saveAccommodation({ ...acc, status: nextStatus });
-    if (nextStatus === 'cancelled') {
-      const linked = findLinkedBudget(acc.id);
-      if (linked) {
-        await repository.deleteBudgetItem(linked.id);
-      }
-    }
   };
 
   const handleDeleteAccommodation = async (acc: Accommodation) => {
     if (!window.confirm(`Supprimer définitivement l'hébergement « ${acc.name} » ?`)) return;
-    const linked = findLinkedBudget(acc.id);
-    if (linked) {
-      await repository.deleteBudgetItem(linked.id);
+    const linked = bundle.budgetItems.filter(
+      (b) => b.linked_entity_id === acc.id && b.deleted_at === null,
+    );
+    for (const item of linked) {
+      await repository.deleteBudgetItem(item.id);
     }
     await repository.deleteAccommodation(acc.id);
   };
@@ -149,19 +145,15 @@ export function BookingsDocumentsTab({
       return;
     }
     await repository.saveBooking({ ...bk, status: nextStatus });
-    if (nextStatus === 'cancelled') {
-      const linked = findLinkedBudget(bk.id);
-      if (linked) {
-        await repository.deleteBudgetItem(linked.id);
-      }
-    }
   };
 
   const handleDeleteBooking = async (bk: Booking) => {
     if (!window.confirm(`Supprimer définitivement la réservation « ${bk.title} » ?`)) return;
-    const linked = findLinkedBudget(bk.id);
-    if (linked) {
-      await repository.deleteBudgetItem(linked.id);
+    const linked = bundle.budgetItems.filter(
+      (b) => b.linked_entity_id === bk.id && b.deleted_at === null,
+    );
+    for (const item of linked) {
+      await repository.deleteBudgetItem(item.id);
     }
     await repository.deleteBooking(bk.id);
   };

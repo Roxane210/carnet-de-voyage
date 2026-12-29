@@ -13,7 +13,8 @@ export interface TripMapMarker {
   lat: number;
   lng: number;
   mapsUrl: string;
-  dates: string[];
+  startDate: string | null;
+  endDate: string | null;
 }
 
 interface InteractiveTripMapProps {
@@ -21,6 +22,7 @@ interface InteractiveTripMapProps {
   filterDayDate?: string | null;
   selectedEntityId?: string | null;
   onSelectEntity?: (entityId: string) => void;
+  onMapClick?: (lat: number, lng: number) => void;
   height?: number;
   ariaLabel?: string;
 }
@@ -46,12 +48,29 @@ function createSvgDivIcon(color: string, highlighted: boolean): L.DivIcon {
   });
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+function createMarkerPopupNode(marker: TripMapMarker): HTMLElement {
+  const wrap = document.createElement('div');
+
+  const titleEl = document.createElement('strong');
+  titleEl.textContent = marker.label;
+  wrap.appendChild(titleEl);
+
+  wrap.appendChild(document.createElement('br'));
+
+  const subEl = document.createElement('span');
+  subEl.textContent = marker.subtitle;
+  wrap.appendChild(subEl);
+
+  wrap.appendChild(document.createElement('br'));
+
+  const linkEl = document.createElement('a');
+  linkEl.href = marker.mapsUrl;
+  linkEl.target = '_blank';
+  linkEl.rel = 'noopener noreferrer';
+  linkEl.textContent = 'Ouvrir dans Google Maps';
+  wrap.appendChild(linkEl);
+
+  return wrap;
 }
 
 export function InteractiveTripMap({
@@ -59,6 +78,7 @@ export function InteractiveTripMap({
   filterDayDate = null,
   selectedEntityId = null,
   onSelectEntity,
+  onMapClick,
   height = 420,
   ariaLabel = 'Carte interactive du voyage',
 }: InteractiveTripMapProps) {
@@ -66,8 +86,11 @@ export function InteractiveTripMap({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const markerByIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const lastBoundsRef = useRef<L.LatLngBounds | null>(null);
   const onSelectRef = useRef(onSelectEntity);
+  const onMapClickRef = useRef(onMapClick);
   onSelectRef.current = onSelectEntity;
+  onMapClickRef.current = onMapClick;
 
   const [online, setOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -90,7 +113,6 @@ export function InteractiveTripMap({
     for (const acc of bundle.accommodations) {
       if (acc.deleted_at !== null || acc.status === 'cancelled') continue;
       if (acc.lat === null || acc.lng === null) continue;
-      const dates: string[] = [acc.check_in_date, acc.check_out_date];
       list.push({
         id: acc.id,
         kind: 'accommodation',
@@ -105,17 +127,16 @@ export function InteractiveTripMap({
           lng: acc.lng,
           maps_url: acc.maps_url,
         }),
-        dates,
+        startDate: acc.check_in_date,
+        endDate: acc.check_out_date,
       });
     }
 
     for (const bk of bundle.bookings) {
       if (bk.deleted_at !== null || bk.status === 'cancelled') continue;
       if (bk.lat === null || bk.lng === null) continue;
-      const dates = [bk.start_local_datetime.slice(0, 10)];
-      if (bk.end_local_datetime) {
-        dates.push(bk.end_local_datetime.slice(0, 10));
-      }
+      const startDate = bk.start_local_datetime.slice(0, 10);
+      const endDate = bk.end_local_datetime ? bk.end_local_datetime.slice(0, 10) : startDate;
       list.push({
         id: bk.id,
         kind: 'booking',
@@ -130,7 +151,8 @@ export function InteractiveTripMap({
           lng: bk.lng,
           maps_url: bk.maps_url,
         }),
-        dates,
+        startDate,
+        endDate,
       });
     }
 
@@ -151,7 +173,8 @@ export function InteractiveTripMap({
           lng: pl.lng,
           maps_url: pl.maps_url,
         }),
-        dates: pl.day_date ? [pl.day_date] : [],
+        startDate: pl.day_date,
+        endDate: pl.day_date,
       });
     }
 
@@ -161,20 +184,16 @@ export function InteractiveTripMap({
   const visibleMarkers = useMemo(() => {
     if (!filterDayDate) return allMarkers;
     const filtered = allMarkers.filter((m) => {
-      if (m.dates.includes(filterDayDate)) return true;
-      if (m.kind === 'accommodation') {
-        const acc = bundle.accommodations.find((a) => a.id === m.id);
-        if (acc && acc.check_in_date <= filterDayDate && filterDayDate <= acc.check_out_date) {
-          return true;
-        }
-      }
-      return false;
+      if (!m.startDate) return false;
+      const end = m.endDate ?? m.startDate;
+      return m.startDate <= filterDayDate && filterDayDate <= end;
     });
     return filtered.length > 0 ? filtered : allMarkers;
-  }, [allMarkers, bundle.accommodations, filterDayDate]);
+  }, [allMarkers, filterDayDate]);
 
   useEffect(() => {
-    if (!online || !mapContainerRef.current) {
+    const container = mapContainerRef.current;
+    if (!online || !container) {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
@@ -183,7 +202,7 @@ export function InteractiveTripMap({
       return;
     }
 
-    const map = L.map(mapContainerRef.current, { zoomControl: true });
+    const map = L.map(container, { zoomControl: true }).setView([46.2, 6.1], 5);
     mapInstanceRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -193,8 +212,33 @@ export function InteractiveTripMap({
 
     markersLayerRef.current = L.layerGroup().addTo(map);
 
+    const handleClick = (event: L.LeafletMouseEvent) => {
+      if (!onMapClickRef.current) return;
+      const roundedLat = Math.round(event.latlng.lat * 1_000_000) / 1_000_000;
+      const roundedLng = Math.round(event.latlng.lng * 1_000_000) / 1_000_000;
+      onMapClickRef.current(roundedLat, roundedLng);
+    };
+    map.on('click', handleClick);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      let hadSize = container.clientWidth > 0 && container.clientHeight > 0;
+      observer = new ResizeObserver(() => {
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          map.invalidateSize();
+          if (!hadSize && lastBoundsRef.current && lastBoundsRef.current.isValid()) {
+            map.fitBounds(lastBoundsRef.current, { padding: [32, 32], maxZoom: 14 });
+          }
+          hadSize = true;
+        }
+      });
+      observer.observe(container);
+    }
+
     const markersMap = markerByIdRef.current;
     return () => {
+      observer?.disconnect();
+      map.off('click', handleClick);
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
@@ -205,12 +249,13 @@ export function InteractiveTripMap({
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layer = markersLayerRef.current;
-    if (!map || !layer) return;
+    if (!online || !map || !layer) return;
 
     layer.clearLayers();
     markerByIdRef.current.clear();
 
     if (visibleMarkers.length === 0) {
+      lastBoundsRef.current = null;
       map.setView([46.2, 6.1], 5);
       return;
     }
@@ -223,15 +268,14 @@ export function InteractiveTripMap({
         zIndexOffset: isSelected ? 500 : 0,
       }).addTo(layer);
 
-      marker.bindPopup(
-        `<strong>${escapeHtml(m.label)}</strong><br/><span>${escapeHtml(m.subtitle)}</span><br/><a href="${escapeHtml(m.mapsUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</a>`,
-      );
+      marker.bindPopup(createMarkerPopupNode(m));
       marker.on('click', () => {
         onSelectRef.current?.(m.id);
       });
       markerByIdRef.current.set(m.id, marker);
       bounds.extend([m.lat, m.lng]);
     }
+    lastBoundsRef.current = bounds;
 
     if (selectedEntityId) {
       const selectedMarker = markerByIdRef.current.get(selectedEntityId);
@@ -243,7 +287,7 @@ export function InteractiveTripMap({
     }
 
     map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
-  }, [visibleMarkers, selectedEntityId]);
+  }, [online, visibleMarkers, selectedEntityId]);
 
   if (!online) {
     return (

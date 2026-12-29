@@ -5,25 +5,14 @@ import {
   parseGoogleMapsCoordinates,
   type PlaceCategory,
 } from '@carnet-de-route/shared';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { Crosshair, ExternalLink, MapPin, Plus, Search, WifiOff } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Crosshair, ExternalLink, MapPin, Plus, Search } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import { InteractiveTripMap } from './InteractiveTripMap.js';
 
 interface MapAndPoiTabProps {
   repository: DataRepository;
   bundle: TripBundle;
-}
-
-interface MapMarkerPoint {
-  id: string;
-  kind: 'accommodation' | 'booking' | 'place';
-  label: string;
-  subtitle: string;
-  lat: number;
-  lng: number;
-  mapsUrl: string;
 }
 
 type UnlocatedTarget =
@@ -31,43 +20,22 @@ type UnlocatedTarget =
   | { kind: 'booking'; id: string; title: string; address: string | null; mapsUrl: string }
   | { kind: 'place'; id: string; title: string; address: string | null; mapsUrl: string };
 
-const MARKER_COLORS: Record<MapMarkerPoint['kind'], string> = {
-  accommodation: '#0f4c5c',
-  booking: '#c8551f',
-  place: '#1f7a4c',
-};
-
-function createSvgDivIcon(color: string): L.DivIcon {
-  const html = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C6.82 1 1 6.82 1 14c0 9.75 13 21 13 21s13-11.25 13-21C27 6.82 21.18 1 14 1z" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#ffffff"/></svg>`;
-  return L.divIcon({
-    className: 'cdr-map-pin',
-    html,
-    iconSize: [28, 36],
-    iconAnchor: [14, 35],
-    popupAnchor: [0, -32],
-  });
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
 export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
-
   const [online, setOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [placingTarget, setPlacingTarget] = useState<UnlocatedTarget | null>(null);
 
+  const activeAccommodations = bundle.accommodations.filter(
+    (acc) => acc.deleted_at === null && acc.status !== 'cancelled',
+  );
+  const activeBookings = bundle.bookings.filter(
+    (bk) => bk.deleted_at === null && bk.status !== 'cancelled',
+  );
+
   // Recherche Google Maps autour d'une étape
   const [searchAnchorId, setSearchAnchorId] = useState<string>(
-    bundle.accommodations[0]?.id ?? '',
+    activeAccommodations[0]?.id ?? '',
   );
   const [searchQuery, setSearchQuery] = useState('restaurant');
 
@@ -93,172 +61,86 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
     };
   }, []);
 
-  const markers: MapMarkerPoint[] = [];
   const unlocated: UnlocatedTarget[] = [];
 
-  for (const acc of bundle.accommodations) {
-    const mapsUrl = buildGoogleMapsPlaceUrl({
-      name: acc.name,
-      address: acc.address,
-      lat: acc.lat,
-      lng: acc.lng,
-      maps_url: acc.maps_url,
-    });
-    if (acc.lat !== null && acc.lng !== null) {
-      markers.push({
-        id: acc.id,
-        kind: 'accommodation',
-        label: acc.name,
-        subtitle: `Hébergement · ${acc.check_in_date} → ${acc.check_out_date}`,
-        lat: acc.lat,
-        lng: acc.lng,
-        mapsUrl,
-      });
-    } else {
+  for (const acc of activeAccommodations) {
+    if (acc.lat === null || acc.lng === null) {
       unlocated.push({
         kind: 'accommodation',
         id: acc.id,
         title: acc.name,
         address: acc.address,
-        mapsUrl,
+        mapsUrl: buildGoogleMapsPlaceUrl({
+          name: acc.name,
+          address: acc.address,
+          lat: acc.lat,
+          lng: acc.lng,
+          maps_url: acc.maps_url,
+        }),
       });
     }
   }
 
-  for (const bk of bundle.bookings) {
+  for (const bk of activeBookings) {
     if (!bk.address && bk.lat === null && !bk.maps_url) continue;
-    const mapsUrl = buildGoogleMapsPlaceUrl({
-      name: bk.title,
-      address: bk.address,
-      lat: bk.lat,
-      lng: bk.lng,
-      maps_url: bk.maps_url,
-    });
-    if (bk.lat !== null && bk.lng !== null) {
-      markers.push({
-        id: bk.id,
-        kind: 'booking',
-        label: bk.title,
-        subtitle: bk.provider ?? bk.type,
-        lat: bk.lat,
-        lng: bk.lng,
-        mapsUrl,
-      });
-    } else {
+    if (bk.lat === null || bk.lng === null) {
       unlocated.push({
         kind: 'booking',
         id: bk.id,
         title: bk.title,
         address: bk.address,
-        mapsUrl,
+        mapsUrl: buildGoogleMapsPlaceUrl({
+          name: bk.title,
+          address: bk.address,
+          lat: bk.lat,
+          lng: bk.lng,
+          maps_url: bk.maps_url,
+        }),
       });
     }
   }
 
   for (const pl of bundle.places) {
-    const mapsUrl = buildGoogleMapsPlaceUrl({
-      name: pl.title,
-      address: pl.address,
-      lat: pl.lat,
-      lng: pl.lng,
-      maps_url: pl.maps_url,
-    });
-    if (pl.lat !== null && pl.lng !== null) {
-      markers.push({
-        id: pl.id,
-        kind: 'place',
-        label: pl.title,
-        subtitle: pl.day_date ? `${pl.day_date} · ${pl.category}` : `Idée POI · ${pl.category}`,
-        lat: pl.lat,
-        lng: pl.lng,
-        mapsUrl,
-      });
-    } else {
+    if (pl.lat === null || pl.lng === null) {
       unlocated.push({
         kind: 'place',
         id: pl.id,
         title: pl.title,
         address: pl.address,
-        mapsUrl,
+        mapsUrl: buildGoogleMapsPlaceUrl({
+          name: pl.title,
+          address: pl.address,
+          lat: pl.lat,
+          lng: pl.lng,
+          maps_url: pl.maps_url,
+        }),
       });
     }
   }
 
-  useEffect(() => {
-    if (!online || !mapContainerRef.current) {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
+  const handleMapClick = async (roundedLat: number, roundedLng: number) => {
+    if (!placingTarget) return;
+
+    if (placingTarget.kind === 'accommodation') {
+      const acc = activeAccommodations.find((a) => a.id === placingTarget.id);
+      if (acc) {
+        await repository.saveAccommodation({ ...acc, lat: roundedLat, lng: roundedLng });
       }
-      return;
-    }
-
-    const map = L.map(mapContainerRef.current, { zoomControl: true });
-    mapInstanceRef.current = map;
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    if (markers.length > 0) {
-      const bounds = L.latLngBounds([]);
-      for (const m of markers) {
-        const marker = L.marker([m.lat, m.lng], {
-          icon: createSvgDivIcon(MARKER_COLORS[m.kind]),
-        }).addTo(map);
-        marker.bindPopup(
-          `<strong>${escapeHtml(m.label)}</strong><br/><span>${escapeHtml(m.subtitle)}</span><br/><a href="${escapeHtml(m.mapsUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</a>`,
-        );
-        bounds.extend([m.lat, m.lng]);
+    } else if (placingTarget.kind === 'booking') {
+      const bk = activeBookings.find((b) => b.id === placingTarget.id);
+      if (bk) {
+        await repository.saveBooking({ ...bk, lat: roundedLat, lng: roundedLng });
       }
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
     } else {
-      map.setView([46.2, 6.1], 5);
-    }
-
-    return () => {
-      map.remove();
-      mapInstanceRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, bundle.accommodations, bundle.bookings, bundle.places]);
-
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !placingTarget) return;
-
-    const handleClick = async (event: L.LeafletMouseEvent) => {
-      const { lat, lng } = event.latlng;
-      const roundedLat = Math.round(lat * 1_000_000) / 1_000_000;
-      const roundedLng = Math.round(lng * 1_000_000) / 1_000_000;
-
-      if (placingTarget.kind === 'accommodation') {
-        const acc = bundle.accommodations.find((a) => a.id === placingTarget.id);
-        if (acc) {
-          await repository.saveAccommodation({ ...acc, lat: roundedLat, lng: roundedLng });
-        }
-      } else if (placingTarget.kind === 'booking') {
-        const bk = bundle.bookings.find((b) => b.id === placingTarget.id);
-        if (bk) {
-          await repository.saveBooking({ ...bk, lat: roundedLat, lng: roundedLng });
-        }
-      } else {
-        const pl = bundle.places.find((p) => p.id === placingTarget.id);
-        if (pl) {
-          await repository.savePlaceActivity({ ...pl, lat: roundedLat, lng: roundedLng });
-        }
+      const pl = bundle.places.find((p) => p.id === placingTarget.id);
+      if (pl) {
+        await repository.savePlaceActivity({ ...pl, lat: roundedLat, lng: roundedLng });
       }
-      setPlacingTarget(null);
-    };
+    }
+    setPlacingTarget(null);
+  };
 
-    map.on('click', handleClick);
-    return () => {
-      map.off('click', handleClick);
-    };
-  }, [bundle.accommodations, bundle.bookings, bundle.places, placingTarget, repository]);
-
-  const anchorAccommodation = bundle.accommodations.find((a) => a.id === searchAnchorId);
+  const anchorAccommodation = activeAccommodations.find((a) => a.id === searchAnchorId);
   const googlePoiSearchUrl = buildGoogleMapsPoiSearchUrl(
     searchQuery,
     anchorAccommodation
@@ -276,6 +158,15 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
     if (!poiTitle.trim()) return;
     const latNum = poiLat.trim() ? Number(poiLat) : null;
     const lngNum = poiLng.trim() ? Number(poiLng) : null;
+    const validCoords =
+      latNum !== null &&
+      lngNum !== null &&
+      Number.isFinite(latNum) &&
+      Number.isFinite(lngNum) &&
+      latNum >= -90 &&
+      latNum <= 90 &&
+      lngNum >= -180 &&
+      lngNum <= 180;
 
     await repository.savePlaceActivity({
       trip_id: bundle.trip.id,
@@ -285,8 +176,8 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
       category: poiCategory,
       description: poiDescription.trim() || null,
       address: poiAddress.trim() || null,
-      lat: latNum !== null && Number.isFinite(latNum) ? latNum : null,
-      lng: lngNum !== null && Number.isFinite(lngNum) ? lngNum : null,
+      lat: validCoords ? latNum : null,
+      lng: validCoords ? lngNum : null,
       maps_url: poiMapsUrl.trim() || null,
       status: poiDayDate.trim() ? 'planned' : 'idea',
       notes: null,
@@ -320,12 +211,12 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
               value={searchAnchorId}
               onChange={(e) => setSearchAnchorId(e.target.value)}
             >
-              {bundle.accommodations.map((acc) => (
+              {activeAccommodations.map((acc) => (
                 <option key={acc.id} value={acc.id}>
                   {acc.name}
                 </option>
               ))}
-              {bundle.accommodations.length === 0 && (
+              {activeAccommodations.length === 0 && (
                 <option value="">{bundle.trip.title}</option>
               )}
             </select>
@@ -491,38 +382,12 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
       )}
 
       <section className="card">
-        {online ? (
-          <div
-            ref={mapContainerRef}
-            style={{ width: '100%', height: 340, borderRadius: 8, overflow: 'hidden' }}
-            aria-label="Carte OpenStreetMap du voyage"
-          />
-        ) : (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <WifiOff size={18} />
-              <strong>Mode hors-ligne : liste ordonnée des repères</strong>
-            </div>
-            <div className="timeline-list">
-              {markers.map((m) => (
-                <div key={m.id} className="card" style={{ padding: 10 }}>
-                  <strong>{m.label}</strong>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{m.subtitle}</div>
-                  <a
-                    className="btn btn--sm"
-                    style={{ marginTop: 6 }}
-                    href={m.mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink size={14} />
-                    Ouvrir dans Google Maps
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <InteractiveTripMap
+          bundle={bundle}
+          height={340}
+          onMapClick={placingTarget ? (lat, lng) => void handleMapClick(lat, lng) : undefined}
+          ariaLabel="Carte OpenStreetMap du voyage"
+        />
       </section>
 
       {unlocated.length > 0 && (
