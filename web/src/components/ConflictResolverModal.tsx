@@ -1,4 +1,5 @@
 import { AlertTriangle, X } from 'lucide-react';
+import { useEffect } from 'react';
 import type { SyncConflictItem } from '../data/repository.js';
 
 interface ConflictResolverModalProps {
@@ -19,6 +20,11 @@ const IGNORED_DIFF_KEYS = new Set([
 
 function formatValue(val: unknown): string {
   if (val === null || val === undefined || val === '') return '—';
+  if (typeof val === 'object') {
+    const entries = Object.entries(val as Record<string, unknown>);
+    if (entries.length === 0) return '—';
+    return entries.map(([k, v]) => `${k}: ${String(v)}`).join(', ');
+  }
   return String(val);
 }
 
@@ -27,6 +33,15 @@ export function ConflictResolverModal({
   onResolve,
   onClose,
 }: ConflictResolverModalProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   return (
     <div
       className="modal-backdrop"

@@ -63,7 +63,10 @@ export function TripDashboardTab({
     bundle.places,
   );
   const pairs = deriveAccommodationPairs(bundle.accommodations, bundle.accommodationLegs);
-  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems);
+  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
+    accommodations: bundle.accommodations,
+    bookings: bundle.bookings,
+  });
 
   const activeAccommodations = bundle.accommodations.filter((a) => a.status !== 'cancelled');
   const confirmedAccommodations = activeAccommodations.filter((a) => a.status === 'confirmed');
@@ -86,7 +89,11 @@ export function TripDashboardTab({
   return (
     <div className="dashboard-grid">
       <section className="dashboard-kpis">
-        <div className="card kpi-card" onClick={() => onNavigateTab('budget')} role="button" tabIndex={0}>
+        <button
+          type="button"
+          className="card kpi-card"
+          onClick={() => onNavigateTab('budget')}
+        >
           <div className="kpi-card__label">
             <Wallet size={15} />
             Budget réel / prévu
@@ -96,9 +103,13 @@ export function TripDashboardTab({
           <div className="kpi-progress">
             <div className="kpi-progress__fill" style={{ width: `${budgetPct}%` }} />
           </div>
-        </div>
+        </button>
 
-        <div className="card kpi-card" onClick={() => onNavigateTab('roadbook')} role="button" tabIndex={0}>
+        <button
+          type="button"
+          className="card kpi-card"
+          onClick={() => onNavigateTab('roadbook')}
+        >
           <div className="kpi-card__label">
             <Navigation size={15} />
             Trajets cumulés
@@ -108,9 +119,13 @@ export function TripDashboardTab({
             {formatDuration(totals.totalDurationMinutes)} ·{' '}
             {pairs.filter((p) => p.status === 'filled').length}/{pairs.length} trajets saisis
           </div>
-        </div>
+        </button>
 
-        <div className="card kpi-card" onClick={() => onNavigateTab('bookings')} role="button" tabIndex={0}>
+        <button
+          type="button"
+          className="card kpi-card"
+          onClick={() => onNavigateTab('bookings')}
+        >
           <div className="kpi-card__label">
             <BedDouble size={15} />
             Hébergements & Résas
@@ -121,16 +136,20 @@ export function TripDashboardTab({
           <div className="kpi-card__sub">
             hébergements confirmés · {activeBookings.length} transport(s)/loc.
           </div>
-        </div>
+        </button>
 
-        <div className="card kpi-card" onClick={() => onNavigateTab('bookings')} role="button" tabIndex={0}>
+        <button
+          type="button"
+          className="card kpi-card"
+          onClick={() => onNavigateTab('bookings')}
+        >
           <div className="kpi-card__label">
             <FileText size={15} />
             Documents & Idées
           </div>
           <div className="kpi-card__value">{bundle.attachments.length} PDF/img</div>
           <div className="kpi-card__sub">{grouped.unscheduledIdeas.length} idée(s) à placer</div>
-        </div>
+        </button>
       </section>
 
       <div className="dashboard-main">

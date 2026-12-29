@@ -24,7 +24,7 @@ import {
   Plus,
   Train,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 import { AccommodationLegCard } from './AccommodationLegCard.js';
@@ -73,7 +73,13 @@ export function RoadbookTab({
   const [dayFilter, setDayFilter] = useState<string | null>(initialDayFilter);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [mobileShowMap, setMobileShowMap] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false,
+  );
   const [backlogOpen, setBacklogOpen] = useState(false);
+  const scrollTimerRef = useRef<number | null>(null);
 
   // Édition rapide de la ville par défaut d'un jour
   const [editingCityDate, setEditingCityDate] = useState<string | null>(null);
@@ -83,12 +89,40 @@ export function RoadbookTab({
     setDayFilter(initialDayFilter);
   }, [initialDayFilter]);
 
-  const grouped = groupRoadbookByDay(
-    bundle.trip,
-    bundle.accommodations,
-    bundle.accommodationLegs,
-    bundle.bookings,
-    bundle.places,
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(min-width: 1024px)');
+    const onChange = (event: MediaQueryListEvent) => setIsDesktop(event.matches);
+    setIsDesktop(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const grouped = useMemo(
+    () =>
+      groupRoadbookByDay(
+        bundle.trip,
+        bundle.accommodations,
+        bundle.accommodationLegs,
+        bundle.bookings,
+        bundle.places,
+      ),
+    [
+      bundle.trip,
+      bundle.accommodations,
+      bundle.accommodationLegs,
+      bundle.bookings,
+      bundle.places,
+    ],
   );
 
   const visibleDays = dayFilter
@@ -124,8 +158,15 @@ export function RoadbookTab({
   const handleSelectMarkerFromMap = (entityId: string) => {
     setSelectedEntityId(entityId);
     setMobileShowMap(false);
-    window.setTimeout(() => {
-      const el = document.querySelector(`[data-entity-id="${entityId}"]`);
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      const escaped =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(entityId)
+          : entityId.replaceAll('"', '\\"');
+      const el = document.querySelector(`[data-entity-id="${escaped}"]`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
   };
@@ -321,6 +362,7 @@ export function RoadbookTab({
                     <button
                       type="button"
                       className="btn btn--sm"
+                      aria-label={`Modifier ${idea.title}`}
                       onClick={() =>
                         setDrawerTarget({
                           kind: 'place',
@@ -368,6 +410,8 @@ export function RoadbookTab({
                             if (e.key === 'Enter') {
                               e.preventDefault();
                               void handleSaveManualDayCity(day.date);
+                            } else if (e.key === 'Escape') {
+                              setEditingCityDate(null);
                             }
                           }}
                         />
@@ -387,10 +431,29 @@ export function RoadbookTab({
                         style={{ border: 'none', cursor: 'pointer' }}
                         title={
                           day.citySource === 'accommodation'
-                            ? 'Ville issue de votre hébergement (cliquez pour définir une ville manuelle par défaut)'
+                            ? 'Ville issue de votre hébergement (cliquez pour modifier la fiche hébergement)'
                             : 'Cliquez pour définir ou modifier la ville prévue ce jour'
                         }
                         onClick={() => {
+                          if (day.citySource === 'accommodation') {
+                            const coveringAcc = bundle.accommodations.find(
+                              (a) =>
+                                a.deleted_at === null &&
+                                a.status !== 'cancelled' &&
+                                a.city?.trim() &&
+                                ((a.check_in_date <= day.date && day.date < a.check_out_date) ||
+                                  a.check_out_date === day.date),
+                            );
+                            if (coveringAcc) {
+                              setDrawerTarget({
+                                kind: 'accommodation',
+                                item: coveringAcc,
+                                defaultDate: coveringAcc.check_in_date,
+                                nextSortOrder: coveringAcc.sort_order,
+                              });
+                              return;
+                            }
+                          }
                           setDraftCity(bundle.trip.day_cities?.[day.date] ?? day.city ?? '');
                           setEditingCityDate(day.date);
                         }}
@@ -461,6 +524,7 @@ export function RoadbookTab({
                               <button
                                 type="button"
                                 className="btn btn--sm"
+                                aria-label={`Modifier ${acc.name}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setDrawerTarget({
@@ -503,6 +567,7 @@ export function RoadbookTab({
                               <button
                                 type="button"
                                 className="btn btn--sm"
+                                aria-label={`Modifier ${bk.title}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setDrawerTarget({
@@ -587,6 +652,7 @@ export function RoadbookTab({
                               <button
                                 type="button"
                                 className="btn btn--sm"
+                                aria-label={`Modifier ${bk.title}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setDrawerTarget({
@@ -661,6 +727,7 @@ export function RoadbookTab({
                               <button
                                 type="button"
                                 className="btn btn--sm"
+                                aria-label={`Modifier ${acc.name}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setDrawerTarget({
@@ -698,7 +765,10 @@ export function RoadbookTab({
                       }
 
                       const pl = entry.place;
-                      const placeIdx = dayPlaces.findIndex((p) => p.id === pl.id);
+                      const sameSlotPlaces = dayPlaces.filter(
+                        (p) => (p.start_local_time ?? '') === (pl.start_local_time ?? ''),
+                      );
+                      const slotIdx = sameSlotPlaces.findIndex((p) => p.id === pl.id);
                       return (
                         <article
                           key={`pl-${pl.id}`}
@@ -731,14 +801,16 @@ export function RoadbookTab({
                               style={{ display: 'flex', gap: 4, alignItems: 'center' }}
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {dayPlaces.length > 1 && (
+                              {sameSlotPlaces.length > 1 && (
                                 <>
                                   <button
                                     type="button"
                                     className="btn btn--sm"
                                     aria-label={`Monter ${pl.title}`}
-                                    disabled={placeIdx <= 0}
-                                    onClick={() => void handleReorderPlace(dayPlaces, placeIdx, -1)}
+                                    disabled={slotIdx <= 0}
+                                    onClick={() =>
+                                      void handleReorderPlace(sameSlotPlaces, slotIdx, -1)
+                                    }
                                   >
                                     <ArrowUp size={13} />
                                   </button>
@@ -746,8 +818,10 @@ export function RoadbookTab({
                                     type="button"
                                     className="btn btn--sm"
                                     aria-label={`Descendre ${pl.title}`}
-                                    disabled={placeIdx >= dayPlaces.length - 1}
-                                    onClick={() => void handleReorderPlace(dayPlaces, placeIdx, 1)}
+                                    disabled={slotIdx >= sameSlotPlaces.length - 1}
+                                    onClick={() =>
+                                      void handleReorderPlace(sameSlotPlaces, slotIdx, 1)
+                                    }
                                   >
                                     <ArrowDown size={13} />
                                   </button>
@@ -756,6 +830,7 @@ export function RoadbookTab({
                               <button
                                 type="button"
                                 className="btn btn--sm"
+                                aria-label={`Modifier ${pl.title}`}
                                 onClick={() =>
                                   setDrawerTarget({
                                     kind: 'place',
@@ -815,16 +890,18 @@ export function RoadbookTab({
         </div>
 
         <aside className="split-workspace__map" aria-label="Carte synchronisée du roadbook">
-          <div className="split-map-sticky">
-            <InteractiveTripMap
-              bundle={bundle}
-              filterDayDate={dayFilter}
-              selectedEntityId={selectedEntityId}
-              onSelectEntity={handleSelectMarkerFromMap}
-              height={540}
-              ariaLabel="Carte synchronisée avec le Roadbook"
-            />
-          </div>
+          {(isDesktop || mobileShowMap) && (
+            <div className="split-map-sticky">
+              <InteractiveTripMap
+                bundle={bundle}
+                filterDayDate={dayFilter}
+                selectedEntityId={selectedEntityId}
+                onSelectEntity={handleSelectMarkerFromMap}
+                height={540}
+                ariaLabel="Carte synchronisée avec le Roadbook"
+              />
+            </div>
+          )}
         </aside>
       </div>
 

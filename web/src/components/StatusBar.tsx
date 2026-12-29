@@ -99,7 +99,8 @@ export function StatusBar({
                 width: 120,
                 padding: '3px 8px',
                 borderRadius: 6,
-                border: 'none',
+                border: '1px solid var(--border-strong)',
+                background: 'var(--surface)',
                 color: 'var(--ink)',
               }}
             />

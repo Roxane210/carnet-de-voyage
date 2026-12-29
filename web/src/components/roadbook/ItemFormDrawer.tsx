@@ -18,7 +18,7 @@ import {
   type ReservationStatus,
 } from '@carnet-de-route/shared';
 import { BedDouble, Car, MapPin, Trash2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { DataRepository } from '../../data/repository.js';
 
 export type DrawerTarget =
@@ -219,6 +219,17 @@ export function ItemFormDrawer({
   );
 
   const [coordsNotice, setCoordsNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleMapsUrlChange = (nextUrl: string) => {
     setMapsUrl(nextUrl);
@@ -244,18 +255,29 @@ export function ItemFormDrawer({
     return Number.isFinite(n) ? n : null;
   };
 
+  const normalizeLocalTime = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    return trimmed.length >= 5 ? trimmed.slice(0, 5) : trimmed;
+  };
+
+  const normalizeLocalDateTime = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    return trimmed.length >= 16 ? trimmed.slice(0, 16) : trimmed;
+  };
+
   const syncLinkedBudget = async (
     entityType: 'accommodations' | 'bookings',
     entityId: string,
     category: BudgetCategory,
     label: string,
     expenseDate: string | null,
-    status: ReservationStatus,
   ) => {
     const plannedCents = parseEurToCents(plannedEur);
     const actualCents = parseEurToCents(actualEur);
 
-    if (status === 'cancelled' || (plannedCents === 0 && actualCents === 0)) {
+    if (plannedCents === 0 && actualCents === 0) {
       if (linkedBudgetItem) {
         await repository.deleteBudgetItem(linkedBudgetItem.id);
       }
@@ -278,9 +300,28 @@ export function ItemFormDrawer({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    setFormError(null);
+    if (!title.trim()) {
+      setFormError('Veuillez renseigner un titre.');
+      return;
+    }
+
+    const latRaw = lat.trim();
+    const lngRaw = lng.trim();
     const parsedLat = parseNum(lat);
     const parsedLng = parseNum(lng);
+    if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) {
+      setFormError('Renseignez à la fois la latitude et la longitude (ou laissez les deux vides).');
+      return;
+    }
+    if (parsedLat !== null && (parsedLat < -90 || parsedLat > 90)) {
+      setFormError('La latitude doit être comprise entre -90 et 90.');
+      return;
+    }
+    if (parsedLng !== null && (parsedLng < -180 || parsedLng > 180)) {
+      setFormError('La longitude doit être comprise entre -180 et 180.');
+      return;
+    }
 
     if (activeKind === 'accommodation') {
       const safeCheckOut = checkOutDate < checkInDate ? checkInDate : checkOutDate;
@@ -296,9 +337,9 @@ export function ItemFormDrawer({
         lng: parsedLng,
         maps_url: mapsUrl.trim() || null,
         check_in_date: checkInDate,
-        check_in_time: checkInTime.trim() || null,
+        check_in_time: normalizeLocalTime(checkInTime),
         check_out_date: safeCheckOut,
-        check_out_time: checkOutTime.trim() || null,
+        check_out_time: normalizeLocalTime(checkOutTime),
         booking_ref: bookingRef.trim() || null,
         provider: provider.trim() || null,
         phone: phone.trim() || null,
@@ -314,9 +355,18 @@ export function ItemFormDrawer({
         'accommodation',
         saved.name,
         saved.check_in_date,
-        saved.status,
       );
     } else if (activeKind === 'booking') {
+      const normStart = normalizeLocalDateTime(startLocalDatetime);
+      const normEnd = normalizeLocalDateTime(endLocalDatetime);
+      if (!normStart) {
+        setFormError('La date et heure de début sont obligatoires.');
+        return;
+      }
+      if (normEnd && normEnd < normStart) {
+        setFormError('La date/heure de fin ne peut pas être antérieure au début.');
+        return;
+      }
       const saved = await repository.saveBooking({
         id: target.kind === 'booking' ? target.item?.id : undefined,
         trip_id: tripId,
@@ -325,9 +375,9 @@ export function ItemFormDrawer({
         title: title.trim(),
         provider: provider.trim() || null,
         booking_ref: bookingRef.trim() || null,
-        start_local_datetime: startLocalDatetime,
+        start_local_datetime: normStart,
         start_timezone: startTimezone.trim() || null,
-        end_local_datetime: endLocalDatetime.trim() || null,
+        end_local_datetime: normEnd,
         end_timezone: endTimezone.trim() || null,
         departure_location: departureLoc.trim() || null,
         arrival_location: arrivalLoc.trim() || null,
@@ -343,14 +393,13 @@ export function ItemFormDrawer({
         budgetCategoryForBooking(saved.type),
         saved.title,
         saved.start_local_datetime.slice(0, 10),
-        saved.status,
       );
     } else {
       await repository.savePlaceActivity({
         id: target.kind === 'place' ? target.item?.id : undefined,
         trip_id: tripId,
         day_date: dayDate.trim() || null,
-        start_local_time: startLocalTime.trim() || null,
+        start_local_time: normalizeLocalTime(startLocalTime),
         title: title.trim(),
         category: placeCategory,
         description: description.trim() || null,
@@ -442,6 +491,22 @@ export function ItemFormDrawer({
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)}>
+          {formError && (
+            <div
+              role="alert"
+              className="card"
+              style={{
+                marginBottom: 12,
+                borderColor: 'var(--danger)',
+                background: 'var(--danger-soft)',
+                color: 'var(--danger)',
+                fontWeight: 600,
+              }}
+            >
+              {formError}
+            </div>
+          )}
+
           <div className="field">
             <label className="field__label" htmlFor="item-title">
               {activeKind === 'accommodation' ? 'Nom de l’hébergement' : 'Titre'}
@@ -698,6 +763,7 @@ export function ItemFormDrawer({
                     id="bk-end"
                     type="datetime-local"
                     className="input"
+                    min={startLocalDatetime}
                     value={endLocalDatetime}
                     onChange={(e) => setEndLocalDatetime(e.target.value)}
                   />
@@ -896,6 +962,8 @@ export function ItemFormDrawer({
                 id="item-lat"
                 type="number"
                 step="any"
+                min={-90}
+                max={90}
                 className="input"
                 value={lat}
                 onChange={(e) => setLat(e.target.value)}
@@ -909,6 +977,8 @@ export function ItemFormDrawer({
                 id="item-lng"
                 type="number"
                 step="any"
+                min={-180}
+                max={180}
                 className="input"
                 value={lng}
                 onChange={(e) => setLng(e.target.value)}
