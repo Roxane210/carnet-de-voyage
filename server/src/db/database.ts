@@ -36,35 +36,75 @@ export function openDatabase(dbPath: string, dataDir: string): SqliteDb {
   return db;
 }
 
+function hasColumn(db: SqliteDb, table: string, column: string): boolean {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return columns.some((c) => c.name === column);
+}
+
+function addColumnIfMissing(db: SqliteDb, table: string, column: string, definition: string): void {
+  if (!hasColumn(db, table, column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 function applyMigrations(db: SqliteDb, backupsDir: string, allowPreBackup: boolean): void {
   const migrationsTable = db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")
     .get() as { name?: string } | undefined;
 
-  const migrationId = '001_initial';
-  const alreadyApplied = migrationsTable
-    ? Boolean(db.prepare('SELECT id FROM schema_migrations WHERE id = ?').get(migrationId))
+  const migration001 = '001_initial';
+  const has001 = migrationsTable
+    ? Boolean(db.prepare('SELECT id FROM schema_migrations WHERE id = ?').get(migration001))
     : false;
 
-  if (alreadyApplied) {
-    return;
-  }
+  if (!has001) {
+    if (allowPreBackup && migrationsTable) {
+      const preBackupPath = path.join(
+        backupsDir,
+        `pre-migration-${migration001}-${formatBackupTimestamp()}.db`,
+      );
+      db.exec(`VACUUM INTO '${escapeSqliteString(preBackupPath)}'`);
+    }
 
-  if (allowPreBackup && migrationsTable) {
-    const preBackupPath = path.join(
-      backupsDir,
-      `pre-migration-${migrationId}-${formatBackupTimestamp()}.db`,
+    const schemaPath = fileURLToPath(new URL('./schema.sql', import.meta.url));
+    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+    db.exec(schemaSql);
+    db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
+      migration001,
+      new Date().toISOString(),
     );
-    db.exec(`VACUUM INTO '${escapeSqliteString(preBackupPath)}'`);
   }
 
-  const schemaPath = fileURLToPath(new URL('./schema.sql', import.meta.url));
-  const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-  db.exec(schemaSql);
-  db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
-    migrationId,
-    new Date().toISOString(),
+  const migration002 = '002_v1_1_planning';
+  const has002 = Boolean(
+    db.prepare('SELECT id FROM schema_migrations WHERE id = ?').get(migration002),
   );
+  if (!has002) {
+    if (allowPreBackup && has001) {
+      const preBackupPath = path.join(
+        backupsDir,
+        `pre-migration-${migration002}-${formatBackupTimestamp()}.db`,
+      );
+      db.exec(`VACUUM INTO '${escapeSqliteString(preBackupPath)}'`);
+    }
+
+    addColumnIfMissing(db, 'trips', 'day_cities', "TEXT NOT NULL DEFAULT '{}'");
+    addColumnIfMissing(db, 'accommodations', 'city', 'TEXT');
+    addColumnIfMissing(
+      db,
+      'accommodations',
+      'accommodation_type',
+      "TEXT NOT NULL DEFAULT 'hotel'",
+    );
+    addColumnIfMissing(db, 'accommodations', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
+    addColumnIfMissing(db, 'bookings', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
+    addColumnIfMissing(db, 'places_activities', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+
+    db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
+      migration002,
+      new Date().toISOString(),
+    );
+  }
 }
 
 export function getCurrentServerSeq(db: SqliteDb): number {

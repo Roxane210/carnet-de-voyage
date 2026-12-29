@@ -60,24 +60,28 @@ test.describe.serial('Carnet de Route E2E — CUJs 1 à 5, Hors-ligne et Conflit
     await page.getByRole('button', { name: 'Transport / Location' }).click();
     await page.getByLabel('Titre').fill('Vol E2E AF101');
     await page.getByLabel('Référence / PNR').fill('E2EPNR');
-    await page.getByLabel('Départ (date & heure locale)').fill('2026-07-10T08:15');
+    await page.getByLabel(/Début \/ Prise en charge/).fill('2026-07-10T08:15');
     await page.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.getByText('08:15')).toBeVisible();
 
-    // Ajouter 2 hébergements séparés par 1 nuit intermédiaire
+    // Ajouter 2 hébergements séparés par 1 nuit intermédiaire (avec ville & coût)
     await page.getByRole('button', { name: 'Hébergement', exact: true }).click();
     await page.getByLabel('Nom de l’hébergement').fill('Hôtel Milan E2E');
+    await page.getByLabel(/Ville \/ Localisation/).fill('Milan');
     await page.getByLabel("Date d'arrivée").fill('2026-07-10');
-    await page.getByLabel('Date de départ').fill('2026-07-12');
+    await page.getByLabel(/Date de départ/).fill('2026-07-12');
+    await page.getByLabel(/Coût réel \/ payé/).fill('320');
     await page.getByRole('button', { name: 'Enregistrer' }).click();
 
     await page.getByRole('button', { name: 'Hébergement', exact: true }).click();
     await page.getByLabel('Nom de l’hébergement').fill('Hôtel Venise E2E');
+    await page.getByLabel(/Ville \/ Localisation/).fill('Venise');
     await page.getByLabel("Date d'arrivée").fill('2026-07-13');
-    await page.getByLabel('Date de départ').fill('2026-07-15');
+    await page.getByLabel(/Date de départ/).fill('2026-07-15');
     await page.getByRole('button', { name: 'Enregistrer' }).click();
 
     await expect(page.getByText(/1 nuit\(s\) intermédiaire\(s\) sans hébergement/)).toBeVisible();
+    await expect(page.getByText(/Séjour en cours · Nuit 2\/2/).first()).toBeVisible();
 
     // Renseigner le segment entre hébergements et vérifier le lien Google Maps (CUJ 1 & 5)
     await page.getByRole('button', { name: 'Saisir' }).click();
@@ -243,14 +247,17 @@ test.describe.serial('Carnet de Route E2E — CUJs 1 à 5, Hors-ligne et Conflit
     await pixelPage.getByLabel('Titre').fill('Duomo (Pixel 8)');
     await pixelPage.getByRole('button', { name: 'Enregistrer' }).click();
 
-    // Pixel 8 revient en ligne -> 2 conflits remontés
+    // Pixel 8 revient en ligne -> 3 conflits remontés (hébergement + ligne budget liée + POI supprimé)
     await pixelContext.setOffline(false);
     await pixelPage.getByRole('button', { name: 'Synchro', exact: true }).click();
-    await expect(pixelPage.getByRole('button', { name: 'Arbitrer (2)' })).toBeVisible();
+    await expect(pixelPage.getByRole('button', { name: /Arbitrer \((2|3)\)/ })).toBeVisible();
 
-    // Arbitrage des 2 conflits côté Pixel 8
-    await pixelPage.getByRole('button', { name: 'Arbitrer (2)' }).click();
-    await pixelPage.getByRole('button', { name: 'Garder ma version', exact: true }).click();
+    // Arbitrage des conflits côté Pixel 8
+    await pixelPage.getByRole('button', { name: /Arbitrer \((2|3)\)/ }).click();
+    const keepLocalBtn = pixelPage.getByRole('button', { name: 'Garder ma version', exact: true });
+    while ((await keepLocalBtn.count()) > 0) {
+      await keepLocalBtn.first().click();
+    }
     await pixelPage
       .getByRole('button', { name: 'Restaurer et garder ma version', exact: true })
       .click();

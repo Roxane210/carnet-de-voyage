@@ -3,6 +3,21 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.0] - 2026-12-29
+
+### Ajouté
+- **Localisation (ville) sur chaque jour du Roadbook** : affichage automatique de la ville de l'hébergement couvrant la journée, ou ville par défaut éditable en 1 clic directement dans l'en-tête du jour avant confirmation de l'hébergement (`day_cities` sur `trips`, `city` et `accommodation_type` sur `accommodations`).
+- **Formulaire unifié « + Étape »** : le bouton `+ Étape` de chaque jour permet de choisir entre **Étape / Visite**, **Hébergement** (Hôtel, Airbnb, Famille, Camping, Autre) et **Transport / Location**, pré-rempli à la date et à la ville du jour.
+- **Coût (€) intégré aux hébergements et réservations** : saisie du coût prévu et réel directement dans la fiche, synchronisée automatiquement avec l'onglet **Budget (€)** et les totaux du voyage (retirée automatiquement en cas d'annulation ou suppression).
+- **Support multi-jours dans le Roadbook** : les hébergements sur plusieurs nuits (*Arrivée*, *Séjour en cours · Nuit X/N*, *Départ*) et les réservations multi-jours comme les locations de voiture (*Début*, *En cours · Jour X/N*, *Fin / Restitution*) apparaissent sur toute leur durée.
+- **Page Réservations enrichie** : ajout direct, **Modifier**, **Annuler / Réactiver** (badge rouge `Annulée`, retrait automatique du Roadbook et du Budget), **Supprimer**, filtre des réservations annulées et gestion des pièces jointes PDF/photos.
+- **Design Split-Screen, Tableau de bord & Mode sombre** :
+  - Vue **Split-Screen** sur PC/tablette (Roadbook filtrable par pilules de jours à gauche + carte OpenStreetMap synchronisée à droite ; bascule Liste/Carte sur Pixel 8).
+  - Bloc **« Idées non planifiées »** repliable + boutons rapides (*Monter*, *Descendre*, *Déplacer vers Jour X*).
+  - Nouvel onglet **Aperçu (Tableau de bord)** : KPI synthétiques, bande des jours cliquable, graphique budget par catégorie et mini-carte d'ensemble.
+  - **Mode sombre** activable dans la barre supérieure et mémorisé localement.
+- **Migration SQLite `002_v1_1_planning`** automatique avec sauvegarde pré-migration `VACUUM INTO` (zéro perte sur les voyages existants).
+
 ## [1.0.2] - 2026-12-27
 
 ### Corrigé

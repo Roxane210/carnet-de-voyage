@@ -127,6 +127,7 @@ export class MockRepository implements DataRepository {
       start_date: input.start_date,
       end_date: input.end_date,
       notes: input.notes,
+      day_cities: input.day_cities ?? existing?.day_cities ?? {},
     };
     this.upsert(this.dataset.trips, saved);
     this.notify();
@@ -146,6 +147,9 @@ export class MockRepository implements DataRepository {
       ...this.nextMeta(existing),
       trip_id: input.trip_id,
       name: input.name,
+      city: input.city !== undefined ? input.city : (existing?.city ?? null),
+      accommodation_type: input.accommodation_type ?? existing?.accommodation_type ?? 'hotel',
+      status: input.status ?? existing?.status ?? 'confirmed',
       address: input.address,
       lat: input.lat,
       lng: input.lng,
@@ -208,6 +212,7 @@ export class MockRepository implements DataRepository {
       ...this.nextMeta(existing),
       trip_id: input.trip_id,
       type: input.type,
+      status: input.status ?? existing?.status ?? 'confirmed',
       title: input.title,
       provider: input.provider,
       booking_ref: input.booking_ref,
@@ -248,6 +253,7 @@ export class MockRepository implements DataRepository {
       lng: input.lng,
       maps_url: input.maps_url,
       status: input.status,
+      sort_order: input.sort_order ?? existing?.sort_order ?? 0,
       notes: input.notes,
     };
     this.upsert(this.dataset.places, saved);

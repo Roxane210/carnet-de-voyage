@@ -45,6 +45,16 @@ export const PLACE_CATEGORIES = [
 
 export const PLACE_STATUSES = ['planned', 'idea', 'done'] as const;
 
+export const ACCOMMODATION_TYPES = [
+  'hotel',
+  'airbnb',
+  'family',
+  'camping',
+  'other',
+] as const;
+
+export const RESERVATION_STATUSES = ['confirmed', 'planned', 'cancelled'] as const;
+
 export const SYNC_ENTITY_TYPES = [
   'trips',
   'accommodations',
@@ -67,6 +77,8 @@ export const TransportModeSchema = z.enum(TRANSPORT_MODES);
 export const BudgetCategorySchema = z.enum(BUDGET_CATEGORIES);
 export const PlaceCategorySchema = z.enum(PLACE_CATEGORIES);
 export const PlaceStatusSchema = z.enum(PLACE_STATUSES);
+export const AccommodationTypeSchema = z.enum(ACCOMMODATION_TYPES);
+export const ReservationStatusSchema = z.enum(RESERVATION_STATUSES);
 export const AttachmentMimeTypeSchema = z.enum(ALLOWED_ATTACHMENT_MIMES);
 export const SyncEntityTypeSchema = z.enum(SYNC_ENTITY_TYPES);
 export const LinkableEntityTypeSchema = z.enum(LINKABLE_ENTITY_TYPES);
@@ -76,6 +88,8 @@ export type TransportMode = z.infer<typeof TransportModeSchema>;
 export type BudgetCategory = z.infer<typeof BudgetCategorySchema>;
 export type PlaceCategory = z.infer<typeof PlaceCategorySchema>;
 export type PlaceStatus = z.infer<typeof PlaceStatusSchema>;
+export type AccommodationType = z.infer<typeof AccommodationTypeSchema>;
+export type ReservationStatus = z.infer<typeof ReservationStatusSchema>;
 export type AttachmentMimeType = z.infer<typeof AttachmentMimeTypeSchema>;
 export type SyncEntityType = z.infer<typeof SyncEntityTypeSchema>;
 export type LinkableEntityType = z.infer<typeof LinkableEntityTypeSchema>;
@@ -111,6 +125,7 @@ export const TripSchema = SyncMetadataSchema.extend({
   start_date: LocalDateSchema,
   end_date: LocalDateSchema,
   notes: z.string().nullable(),
+  day_cities: z.record(LocalDateSchema, z.string()).default({}),
 });
 
 export type Trip = z.infer<typeof TripSchema>;
@@ -118,6 +133,9 @@ export type Trip = z.infer<typeof TripSchema>;
 export const AccommodationSchema = SyncMetadataSchema.extend({
   trip_id: UuidSchema,
   name: z.string().min(1),
+  city: z.string().nullable().default(null),
+  accommodation_type: AccommodationTypeSchema.default('hotel'),
+  status: ReservationStatusSchema.default('confirmed'),
   address: z.string().nullable(),
   lat: z.number().min(-90).max(90).nullable(),
   lng: z.number().min(-180).max(180).nullable(),
@@ -152,6 +170,7 @@ export type AccommodationLeg = z.infer<typeof AccommodationLegSchema>;
 export const BookingSchema = SyncMetadataSchema.extend({
   trip_id: UuidSchema,
   type: BookingTypeSchema,
+  status: ReservationStatusSchema.default('confirmed'),
   title: z.string().min(1),
   provider: z.string().nullable(),
   booking_ref: z.string().nullable(),
@@ -182,6 +201,7 @@ export const PlaceActivitySchema = SyncMetadataSchema.extend({
   lng: z.number().min(-180).max(180).nullable(),
   maps_url: z.string().nullable(),
   status: PlaceStatusSchema,
+  sort_order: z.number().int().min(0).default(0),
   notes: z.string().nullable(),
 });
 

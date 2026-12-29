@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BookingsDocumentsTab } from '../src/components/bookings/BookingsDocumentsTab.js';
 import { RoadbookTab } from '../src/components/roadbook/RoadbookTab.js';
 import { MockRepository } from '../src/data/mock-repository.js';
 import { MOCK_TRIP_ITALY_ID } from '../src/data/mock-seed.js';
@@ -49,5 +50,68 @@ describe('RoadbookTab UI', () => {
       const savedLeg = updated?.accommodationLegs.find((l) => l.distance_km === 295);
       expect(savedLeg?.duration_minutes).toBe(190);
     });
+  });
+
+  it('affiche la ville par jour, les séjours/locations multi-jours et permet d’ajouter un hébergement avec coût depuis + Étape', async () => {
+    const repo = new MockRepository();
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+
+    render(<RoadbookTab repository={repo} bundle={bundle!} />);
+
+    // Ville de l'hébergement (Milan) et séjours/locations multi-jours visibles
+    expect(screen.getAllByText(/Milan/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Séjour en cours · Nuit 2\/2/)).toBeInTheDocument();
+    expect(screen.getByText(/En cours · Jour 2\/5/)).toBeInTheDocument();
+
+    // Cliquer sur "+ Étape" du 1er jour puis choisir "Hébergement" et saisir un coût
+    const addStepButtons = screen.getAllByRole('button', { name: /Étape$/ });
+    fireEvent.click(addStepButtons[0]!);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Hébergement/ }));
+    fireEvent.change(screen.getByLabelText(/Nom de l’hébergement/), {
+      target: { value: 'Airbnb Vérone Test' },
+    });
+    fireEvent.change(screen.getByLabelText(/Ville \/ Localisation/), {
+      target: { value: 'Vérone' },
+    });
+    fireEvent.change(screen.getByLabelText(/Coût réel \/ payé/), {
+      target: { value: '240' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const acc = updated?.accommodations.find((a) => a.name === 'Airbnb Vérone Test');
+      expect(acc?.city).toBe('Vérone');
+      const linkedBudget = updated?.budgetItems.find((b) => b.linked_entity_id === acc?.id);
+      expect(linkedBudget?.actual_eur_cents).toBe(24000);
+      expect(linkedBudget?.category).toBe('accommodation');
+    });
+  });
+
+  it('permet de modifier et annuler une réservation dans l’onglet Réservations', async () => {
+    const repo = new MockRepository();
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={bundle!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+
+    const cancelButtons = screen.getAllByRole('button', { name: 'Annuler' });
+    expect(cancelButtons.length).toBeGreaterThan(0);
+    fireEvent.click(cancelButtons[0]!);
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      expect(updated?.accommodations.some((a) => a.status === 'cancelled')).toBe(true);
+    });
+
+    confirmSpy.mockRestore();
   });
 });

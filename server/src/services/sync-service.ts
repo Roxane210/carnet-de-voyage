@@ -26,7 +26,19 @@ export class SyncValidationError extends Error {
 }
 
 const TABLE_COLUMNS: Record<SyncEntityType, readonly string[]> = {
-  trips: ['id', 'version', 'server_seq', 'updated_at', 'updated_by_device', 'deleted_at', 'title', 'start_date', 'end_date', 'notes'],
+  trips: [
+    'id',
+    'version',
+    'server_seq',
+    'updated_at',
+    'updated_by_device',
+    'deleted_at',
+    'title',
+    'start_date',
+    'end_date',
+    'notes',
+    'day_cities',
+  ],
   accommodations: [
     'id',
     'version',
@@ -36,6 +48,9 @@ const TABLE_COLUMNS: Record<SyncEntityType, readonly string[]> = {
     'deleted_at',
     'trip_id',
     'name',
+    'city',
+    'accommodation_type',
+    'status',
     'address',
     'lat',
     'lng',
@@ -59,6 +74,7 @@ const TABLE_COLUMNS: Record<SyncEntityType, readonly string[]> = {
     'deleted_at',
     'trip_id',
     'type',
+    'status',
     'title',
     'provider',
     'booking_ref',
@@ -92,6 +108,7 @@ const TABLE_COLUMNS: Record<SyncEntityType, readonly string[]> = {
     'lng',
     'maps_url',
     'status',
+    'sort_order',
     'notes',
   ],
   accommodation_legs: [
@@ -154,6 +171,34 @@ function getParentReferenceIds(
   return refs;
 }
 
+function serializeColumnValue(table: SyncEntityType, col: string, value: unknown): unknown {
+  if (table === 'trips' && col === 'day_cities') {
+    return JSON.stringify(value && typeof value === 'object' ? value : {});
+  }
+  return value === undefined ? null : value;
+}
+
+function deserializeRowFromSqlite(
+  table: SyncEntityType,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  if (table === 'trips') {
+    let dayCities: Record<string, string> = {};
+    if (typeof row.day_cities === 'string') {
+      try {
+        const parsed = JSON.parse(row.day_cities) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          dayCities = parsed as Record<string, string>;
+        }
+      } catch {
+        dayCities = {};
+      }
+    }
+    return { ...row, day_cities: dayCities };
+  }
+  return row;
+}
+
 function insertRecord(
   db: SqliteDb,
   table: SyncEntityType,
@@ -161,7 +206,7 @@ function insertRecord(
 ): void {
   const cols = TABLE_COLUMNS[table];
   const placeholders = cols.map(() => '?').join(', ');
-  const values = cols.map((c) => (record[c] === undefined ? null : record[c]));
+  const values = cols.map((c) => serializeColumnValue(table, c, record[c]));
   db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`).run(...values);
 }
 
@@ -173,7 +218,7 @@ function updateRecord(
 ): void {
   const cols = TABLE_COLUMNS[table].filter((c) => c !== 'id');
   const setClause = cols.map((c) => `${c} = ?`).join(', ');
-  const values = cols.map((c) => (record[c] === undefined ? null : record[c]));
+  const values = cols.map((c) => serializeColumnValue(table, c, record[c]));
   db.prepare(`UPDATE ${table} SET ${setClause} WHERE id = ?`).run(...values, id);
 }
 
@@ -223,9 +268,10 @@ export function pushMutations(db: SqliteDb, mutations: readonly SyncMutation[]):
 
     for (const { mutation } of sortedMutations) {
       const { entity_type, entity_id, base_version, payload, device_label } = mutation;
-      const existing = db
+      const rawExisting = db
         .prepare(`SELECT * FROM ${entity_type} WHERE id = ?`)
         .get(entity_id) as Record<string, unknown> | undefined;
+      const existing = rawExisting ? deserializeRowFromSqlite(entity_type, rawExisting) : undefined;
 
       const parentRefs = getParentReferenceIds(entity_type, payload, existing);
       const blockedParent = parentRefs.find((parentId) => rejectedParentIds.has(parentId));
@@ -349,9 +395,11 @@ export function getChangesSince(db: SqliteDb, sinceSeq: number): SyncChangesResp
 
     return {
       changes: {
-        trips: db
-          .prepare('SELECT * FROM trips WHERE server_seq > ? ORDER BY server_seq ASC')
-          .all(safeSince) as Trip[],
+        trips: (
+          db
+            .prepare('SELECT * FROM trips WHERE server_seq > ? ORDER BY server_seq ASC')
+            .all(safeSince) as Record<string, unknown>[]
+        ).map((row) => deserializeRowFromSqlite('trips', row) as Trip),
         accommodations: db
           .prepare('SELECT * FROM accommodations WHERE server_seq > ? ORDER BY server_seq ASC')
           .all(safeSince) as Accommodation[],

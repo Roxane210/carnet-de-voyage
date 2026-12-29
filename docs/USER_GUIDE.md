@@ -84,3 +84,17 @@ Toutes les données persistantes résident dans le dossier `./data/` monté sur 
 * `./data/backups/voyage-*.db` : snapshot SQLite cohérent créé automatiquement chaque nuit (rétention 7 jours glissants). **Configurez Synology Hyper Backup sur `./data/backups/` et `./data/files/`** plutôt que sur `./data/voyage.db` afin de ne jamais copier une base en cours d'écriture.
 * `./data/files/` : pièces jointes PDF et images (les fichiers supprimés sont conservés 30 jours avant purge automatique).
 * **Export ZIP autonome :** Depuis la liste des voyages, le bouton **« Exporter ZIP »** télécharge une archive contenant le fichier `trip-export.json` complet et tous les documents du voyage.
+
+---
+
+## 7. Planification avancée (v1.1.0)
+
+* **Aperçu (Tableau de bord) :** Vue de synthèse regroupant vos indicateurs clés (budget réel/prévu, km cumulés, hébergements confirmés, documents), une bande des jours cliquable avec la ville de chaque étape, un graphique budget par catégorie et une mini-carte d'ensemble.
+* **Roadbook Split-Screen & Ville par jour :**
+  * Sur PC et tablette, l'itinéraire s'affiche à gauche et la carte OpenStreetMap synchronisée à droite (cliquer une étape recentre la carte ; cliquer un repère fait défiler vers l'étape). Sur Pixel 8, utilisez le bouton **« Voir la carte »**.
+  * Chaque journée affiche la **ville de l'hébergement actif**, ou une **ville prévue par défaut** éditable en 1 clic (`+ Ville`) avant confirmation de l'hébergement.
+  * Le bouton **`+ Étape`** de chaque jour permet de créer au choix une **Étape/Visite**, un **Hébergement** (Hôtel, Airbnb, Famille, Camping, Autre) ou un **Transport/Location**, avec saisie directe du **coût (€)** intégré automatiquement dans le Budget total.
+  * Les **hébergements sur plusieurs nuits** et les **locations multi-jours** (ex. location de voiture) s'affichent sur toute leur durée (*Début*, *En cours*, *Fin/Restitution*).
+  * Le bloc **« Idées non planifiées »** se déplie en haut du Roadbook pour placer vos idées sur un jour en 1 clic, et les visites disposent de boutons rapides **Monter / Descendre / Déplacer vers Jour X**.
+* **Page Réservations :** Permet d'ajouter, **Modifier**, **Annuler / Réactiver** (badge rouge `Annulée`, retrait automatique du Roadbook et du Budget), **Supprimer** et **Joindre PDF / Photo** sur chaque hébergement et réservation.
+* **Mode sombre :** Activable depuis l'icône Lune/Soleil dans la barre supérieure.

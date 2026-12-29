@@ -266,6 +266,7 @@ export class OfflineSyncRepository implements DataRepository {
     const all = await this.db.trips.toArray();
     return all
       .filter((t) => t.deleted_at === null)
+      .map((t) => ({ ...t, day_cities: t.day_cities ?? {} }))
       .sort((a, b) => b.start_date.localeCompare(a.start_date));
   }
 
@@ -286,23 +287,36 @@ export class OfflineSyncRepository implements DataRepository {
       ]);
 
     return {
-      trip,
-      accommodations: accommodations.filter((a) => a.deleted_at === null),
+      trip: { ...trip, day_cities: trip.day_cities ?? {} },
+      accommodations: accommodations
+        .filter((a) => a.deleted_at === null)
+        .map((a) => ({
+          ...a,
+          city: a.city ?? null,
+          accommodation_type: a.accommodation_type ?? 'hotel',
+          status: a.status ?? 'confirmed',
+        })),
       accommodationLegs: accommodationLegs.filter((l) => l.deleted_at === null),
-      bookings: bookings.filter((b) => b.deleted_at === null),
-      places: places.filter((p) => p.deleted_at === null),
+      bookings: bookings
+        .filter((b) => b.deleted_at === null)
+        .map((b) => ({ ...b, status: b.status ?? 'confirmed' })),
+      places: places
+        .filter((p) => p.deleted_at === null)
+        .map((p) => ({ ...p, sort_order: p.sort_order ?? 0 })),
       budgetItems: budgetItems.filter((b) => b.deleted_at === null),
       attachments: attachments.filter((att) => att.deleted_at === null),
     };
   }
 
   async saveTrip(input: SaveTripInput): Promise<Trip> {
+    const existing = input.id ? await this.db.trips.get(input.id) : undefined;
     return this.saveEntityLocally('trips', input.id, (meta) => ({
       ...meta,
       title: input.title,
       start_date: input.start_date,
       end_date: input.end_date,
       notes: input.notes,
+      day_cities: input.day_cities ?? existing?.day_cities ?? {},
     }));
   }
 
@@ -311,10 +325,14 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async saveAccommodation(input: SaveAccommodationInput): Promise<Accommodation> {
+    const existing = input.id ? await this.db.accommodations.get(input.id) : undefined;
     return this.saveEntityLocally('accommodations', input.id, (meta) => ({
       ...meta,
       trip_id: input.trip_id,
       name: input.name,
+      city: input.city !== undefined ? input.city : (existing?.city ?? null),
+      accommodation_type: input.accommodation_type ?? existing?.accommodation_type ?? 'hotel',
+      status: input.status ?? existing?.status ?? 'confirmed',
       address: input.address,
       lat: input.lat,
       lng: input.lng,
@@ -370,10 +388,12 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async saveBooking(input: SaveBookingInput): Promise<Booking> {
+    const existing = input.id ? await this.db.bookings.get(input.id) : undefined;
     return this.saveEntityLocally('bookings', input.id, (meta) => ({
       ...meta,
       trip_id: input.trip_id,
       type: input.type,
+      status: input.status ?? existing?.status ?? 'confirmed',
       title: input.title,
       provider: input.provider,
       booking_ref: input.booking_ref,
@@ -396,6 +416,7 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async savePlaceActivity(input: SavePlaceActivityInput): Promise<PlaceActivity> {
+    const existing = input.id ? await this.db.places_activities.get(input.id) : undefined;
     return this.saveEntityLocally('places_activities', input.id, (meta) => ({
       ...meta,
       trip_id: input.trip_id,
@@ -409,6 +430,7 @@ export class OfflineSyncRepository implements DataRepository {
       lng: input.lng,
       maps_url: input.maps_url,
       status: input.status,
+      sort_order: input.sort_order ?? existing?.sort_order ?? 0,
       notes: input.notes,
     }));
   }

@@ -1,10 +1,12 @@
-import { AlertTriangle, Check, RefreshCw, Smartphone, WifiOff } from 'lucide-react';
+import { AlertTriangle, Check, Moon, RefreshCw, Smartphone, Sun, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import type { SyncStateSummary } from '../data/repository.js';
 
 interface StatusBarProps {
   syncState: SyncStateSummary;
   appVersion: string;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
   onSyncNow: () => Promise<void>;
   onChangeDeviceLabel: (label: string) => Promise<void>;
   onOpenConflicts: () => void;
@@ -14,6 +16,8 @@ interface StatusBarProps {
 export function StatusBar({
   syncState,
   appVersion,
+  theme,
+  onToggleTheme,
   onSyncNow,
   onChangeDeviceLabel,
   onOpenConflicts,
@@ -127,6 +131,16 @@ export function StatusBar({
         >
           <RefreshCw size={14} />
           {syncing ? 'Synchro...' : 'Synchro'}
+        </button>
+
+        <button
+          type="button"
+          className="status-bar__btn"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+          title={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+        >
+          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
 
         {syncState.mode === 'mock' && onSimulateConflict && (

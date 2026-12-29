@@ -1,6 +1,7 @@
 import type {
   Accommodation,
   AccommodationLeg,
+  AccommodationType,
   Attachment,
   AttachmentMimeType,
   Booking,
@@ -11,6 +12,7 @@ import type {
   PlaceActivity,
   PlaceCategory,
   PlaceStatus,
+  ReservationStatus,
   SyncEntityType,
   TransportMode,
   Trip,
@@ -68,12 +70,16 @@ export interface SaveTripInput {
   start_date: string;
   end_date: string;
   notes: string | null;
+  day_cities?: Record<string, string>;
 }
 
 export interface SaveAccommodationInput {
   id?: string;
   trip_id: string;
   name: string;
+  city?: string | null;
+  accommodation_type?: AccommodationType;
+  status?: ReservationStatus;
   address: string | null;
   lat: number | null;
   lng: number | null;
@@ -106,6 +112,7 @@ export interface SaveBookingInput {
   id?: string;
   trip_id: string;
   type: BookingType;
+  status?: ReservationStatus;
   title: string;
   provider: string | null;
   booking_ref: string | null;
@@ -135,6 +142,7 @@ export interface SavePlaceActivityInput {
   lng: number | null;
   maps_url: string | null;
   status: PlaceStatus;
+  sort_order?: number;
   notes: string | null;
 }
 

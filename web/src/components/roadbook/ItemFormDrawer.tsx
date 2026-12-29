@@ -1,30 +1,73 @@
 import {
+  ACCOMMODATION_TYPES,
   BOOKING_TYPES,
   PLACE_CATEGORIES,
   PLACE_STATUSES,
+  RESERVATION_STATUSES,
+  addLocalDateDays,
   parseGoogleMapsCoordinates,
   type Accommodation,
+  type AccommodationType,
   type Booking,
   type BookingType,
+  type BudgetCategory,
+  type BudgetItem,
   type PlaceActivity,
   type PlaceCategory,
   type PlaceStatus,
+  type ReservationStatus,
 } from '@carnet-de-route/shared';
-import { Trash2, X } from 'lucide-react';
+import { BedDouble, Car, MapPin, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { DataRepository } from '../../data/repository.js';
 
 export type DrawerTarget =
-  | { kind: 'accommodation'; item?: Accommodation; defaultDate: string; nextSortOrder: number }
-  | { kind: 'booking'; item?: Booking; defaultDate: string }
-  | { kind: 'place'; item?: PlaceActivity; defaultDate: string | null };
+  | {
+      kind: 'accommodation';
+      item?: Accommodation;
+      defaultDate: string;
+      defaultCity?: string | null;
+      nextSortOrder: number;
+      allowKindSwitch?: boolean;
+    }
+  | {
+      kind: 'booking';
+      item?: Booking;
+      defaultDate: string;
+      defaultCity?: string | null;
+      nextSortOrder?: number;
+      allowKindSwitch?: boolean;
+    }
+  | {
+      kind: 'place';
+      item?: PlaceActivity;
+      defaultDate: string | null;
+      defaultCity?: string | null;
+      nextSortOrder?: number;
+      allowKindSwitch?: boolean;
+    };
 
 interface ItemFormDrawerProps {
   repository: DataRepository;
   tripId: string;
   target: DrawerTarget;
+  linkedBudgetItem?: BudgetItem | null;
   onClose: () => void;
 }
+
+const ACCOMMODATION_TYPE_LABELS: Record<AccommodationType, string> = {
+  hotel: 'Hôtel',
+  airbnb: 'Airbnb / Appartement',
+  family: 'Famille / Amis',
+  camping: 'Camping / Van',
+  other: 'Autre hébergement',
+};
+
+const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = {
+  confirmed: 'Confirmé',
+  planned: 'À confirmer / Proposé',
+  cancelled: 'Annulé',
+};
 
 const BOOKING_LABELS: Record<BookingType, string> = {
   flight: 'Vol',
@@ -42,8 +85,36 @@ const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
   other: 'Autre',
 };
 
-export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemFormDrawerProps) {
+function centsToInputValue(cents: number | undefined): string {
+  if (!cents || cents <= 0) return '';
+  return (cents / 100).toFixed(2).replace(/\.00$/, '');
+}
+
+function parseEurToCents(raw: string): number {
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
+}
+
+function budgetCategoryForBooking(type: BookingType): BudgetCategory {
+  if (type === 'car_rental' || type === 'other_rental') return 'rental';
+  if (type === 'ticket') return 'activity';
+  return 'transport';
+}
+
+export function ItemFormDrawer({
+  repository,
+  tripId,
+  target,
+  linkedBudgetItem,
+  onClose,
+}: ItemFormDrawerProps) {
   const existingItem = target.item;
+  const [activeKind, setActiveKind] = useState<'accommodation' | 'booking' | 'place'>(target.kind);
+  const canSwitchKind = !existingItem && Boolean(target.allowKindSwitch);
+
+  const fallbackDate = target.defaultDate ?? '2026-07-10';
 
   const [title, setTitle] = useState(() => {
     if (!existingItem) return '';
@@ -66,18 +137,29 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
   const [notes, setNotes] = useState(existingItem?.notes ?? '');
 
   // Spécifique hébergement
-  const [checkInDate, setCheckInDate] = useState(
+  const [city, setCity] = useState(
     target.kind === 'accommodation'
-      ? (target.item?.check_in_date ?? target.defaultDate)
-      : target.defaultDate ?? '2026-07-10',
+      ? (target.item?.city ?? target.defaultCity ?? '')
+      : (target.defaultCity ?? ''),
+  );
+  const [accommodationType, setAccommodationType] = useState<AccommodationType>(
+    target.kind === 'accommodation' ? (target.item?.accommodation_type ?? 'hotel') : 'hotel',
+  );
+  const [reservationStatus, setReservationStatus] = useState<ReservationStatus>(() => {
+    if (target.kind === 'accommodation') return target.item?.status ?? 'confirmed';
+    if (target.kind === 'booking') return target.item?.status ?? 'confirmed';
+    return 'confirmed';
+  });
+  const [checkInDate, setCheckInDate] = useState(
+    target.kind === 'accommodation' ? (target.item?.check_in_date ?? fallbackDate) : fallbackDate,
   );
   const [checkInTime, setCheckInTime] = useState(
     target.kind === 'accommodation' ? (target.item?.check_in_time ?? '15:00') : '15:00',
   );
   const [checkOutDate, setCheckOutDate] = useState(
     target.kind === 'accommodation'
-      ? (target.item?.check_out_date ?? target.defaultDate)
-      : target.defaultDate ?? '2026-07-11',
+      ? (target.item?.check_out_date ?? addLocalDateDays(fallbackDate, 1))
+      : addLocalDateDays(fallbackDate, 1),
   );
   const [checkOutTime, setCheckOutTime] = useState(
     target.kind === 'accommodation' ? (target.item?.check_out_time ?? '10:00') : '10:00',
@@ -86,14 +168,22 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
     target.kind === 'accommodation' ? (target.item?.phone ?? '') : '',
   );
 
+  // Coût lié au budget (€)
+  const [plannedEur, setPlannedEur] = useState(() =>
+    centsToInputValue(linkedBudgetItem?.planned_eur_cents),
+  );
+  const [actualEur, setActualEur] = useState(() =>
+    centsToInputValue(linkedBudgetItem?.actual_eur_cents),
+  );
+
   // Spécifique réservation transport / location
   const [bookingType, setBookingType] = useState<BookingType>(
-    target.kind === 'booking' ? (target.item?.type ?? 'flight') : 'flight',
+    target.kind === 'booking' ? (target.item?.type ?? 'flight') : 'car_rental',
   );
   const [startLocalDatetime, setStartLocalDatetime] = useState(
     target.kind === 'booking'
-      ? (target.item?.start_local_datetime ?? `${target.defaultDate}T09:00`)
-      : '2026-07-10T09:00',
+      ? (target.item?.start_local_datetime ?? `${fallbackDate}T09:00`)
+      : `${fallbackDate}T09:00`,
   );
   const [startTimezone, setStartTimezone] = useState(
     target.kind === 'booking' ? (target.item?.start_timezone ?? '') : '',
@@ -113,7 +203,7 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
 
   // Spécifique étape / POI / note
   const [dayDate, setDayDate] = useState(
-    target.kind === 'place' ? (target.item?.day_date ?? target.defaultDate ?? '') : '',
+    target.kind === 'place' ? (target.item?.day_date ?? target.defaultDate ?? '') : fallbackDate,
   );
   const [startLocalTime, setStartLocalTime] = useState(
     target.kind === 'place' ? (target.item?.start_local_time ?? '') : '',
@@ -154,36 +244,84 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
     return Number.isFinite(n) ? n : null;
   };
 
+  const syncLinkedBudget = async (
+    entityType: 'accommodations' | 'bookings',
+    entityId: string,
+    category: BudgetCategory,
+    label: string,
+    expenseDate: string | null,
+    status: ReservationStatus,
+  ) => {
+    const plannedCents = parseEurToCents(plannedEur);
+    const actualCents = parseEurToCents(actualEur);
+
+    if (status === 'cancelled' || (plannedCents === 0 && actualCents === 0)) {
+      if (linkedBudgetItem) {
+        await repository.deleteBudgetItem(linkedBudgetItem.id);
+      }
+      return;
+    }
+
+    await repository.saveBudgetItem({
+      id: linkedBudgetItem?.id,
+      trip_id: tripId,
+      category,
+      label,
+      planned_eur_cents: plannedCents > 0 ? plannedCents : actualCents,
+      actual_eur_cents: actualCents,
+      expense_date: expenseDate,
+      linked_entity_type: entityType,
+      linked_entity_id: entityId,
+      notes: linkedBudgetItem?.notes ?? null,
+    });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     const parsedLat = parseNum(lat);
     const parsedLng = parseNum(lng);
 
-    if (target.kind === 'accommodation') {
-      await repository.saveAccommodation({
-        id: target.item?.id,
+    if (activeKind === 'accommodation') {
+      const safeCheckOut = checkOutDate < checkInDate ? checkInDate : checkOutDate;
+      const saved = await repository.saveAccommodation({
+        id: target.kind === 'accommodation' ? target.item?.id : undefined,
         trip_id: tripId,
         name: title.trim(),
+        city: city.trim() || null,
+        accommodation_type: accommodationType,
+        status: reservationStatus,
         address: address.trim() || null,
         lat: parsedLat,
         lng: parsedLng,
         maps_url: mapsUrl.trim() || null,
         check_in_date: checkInDate,
         check_in_time: checkInTime.trim() || null,
-        check_out_date: checkOutDate,
+        check_out_date: safeCheckOut,
         check_out_time: checkOutTime.trim() || null,
         booking_ref: bookingRef.trim() || null,
         provider: provider.trim() || null,
         phone: phone.trim() || null,
         notes: notes.trim() || null,
-        sort_order: target.item?.sort_order ?? target.nextSortOrder,
+        sort_order:
+          target.kind === 'accommodation'
+            ? (target.item?.sort_order ?? target.nextSortOrder)
+            : (target.nextSortOrder ?? 0),
       });
-    } else if (target.kind === 'booking') {
-      await repository.saveBooking({
-        id: target.item?.id,
+      await syncLinkedBudget(
+        'accommodations',
+        saved.id,
+        'accommodation',
+        saved.name,
+        saved.check_in_date,
+        saved.status,
+      );
+    } else if (activeKind === 'booking') {
+      const saved = await repository.saveBooking({
+        id: target.kind === 'booking' ? target.item?.id : undefined,
         trip_id: tripId,
         type: bookingType,
+        status: reservationStatus,
         title: title.trim(),
         provider: provider.trim() || null,
         booking_ref: bookingRef.trim() || null,
@@ -199,9 +337,17 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
         maps_url: mapsUrl.trim() || null,
         notes: notes.trim() || null,
       });
+      await syncLinkedBudget(
+        'bookings',
+        saved.id,
+        budgetCategoryForBooking(saved.type),
+        saved.title,
+        saved.start_local_datetime.slice(0, 10),
+        saved.status,
+      );
     } else {
       await repository.savePlaceActivity({
-        id: target.item?.id,
+        id: target.kind === 'place' ? target.item?.id : undefined,
         trip_id: tripId,
         day_date: dayDate.trim() || null,
         start_local_time: startLocalTime.trim() || null,
@@ -213,6 +359,7 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
         lng: parsedLng,
         maps_url: mapsUrl.trim() || null,
         status: placeStatus,
+        sort_order: target.kind === 'place' ? (target.item?.sort_order ?? 0) : 0,
         notes: notes.trim() || null,
       });
     }
@@ -221,7 +368,10 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
 
   const handleDelete = async () => {
     if (!existingItem) return;
-    if (!window.confirm('Supprimer cet élément du voyage ?')) return;
+    if (!window.confirm('Supprimer définitivement cet élément du voyage ?')) return;
+    if (linkedBudgetItem) {
+      await repository.deleteBudgetItem(linkedBudgetItem.id);
+    }
     if (target.kind === 'accommodation') {
       await repository.deleteAccommodation(existingItem.id);
     } else if (target.kind === 'booking') {
@@ -233,11 +383,11 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
   };
 
   const drawerTitle =
-    target.kind === 'accommodation'
+    activeKind === 'accommodation'
       ? existingItem
         ? 'Modifier l’hébergement'
         : 'Ajouter un hébergement'
-      : target.kind === 'booking'
+      : activeKind === 'booking'
         ? existingItem
           ? 'Modifier le transport / location'
           : 'Ajouter un vol, train ou location'
@@ -256,23 +406,123 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
           </button>
         </div>
 
+        {canSwitchKind && (
+          <div className="kind-switcher" role="tablist" aria-label="Type d'élément à ajouter">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeKind === 'place'}
+              className={`btn btn--sm ${activeKind === 'place' ? 'btn--primary' : ''}`}
+              onClick={() => setActiveKind('place')}
+            >
+              <MapPin size={14} />
+              Étape / Visite
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeKind === 'accommodation'}
+              className={`btn btn--sm ${activeKind === 'accommodation' ? 'btn--primary' : ''}`}
+              onClick={() => setActiveKind('accommodation')}
+            >
+              <BedDouble size={14} />
+              Hébergement
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeKind === 'booking'}
+              className={`btn btn--sm ${activeKind === 'booking' ? 'btn--primary' : ''}`}
+              onClick={() => setActiveKind('booking')}
+            >
+              <Car size={14} />
+              Transport / Location
+            </button>
+          </div>
+        )}
+
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">
             <label className="field__label" htmlFor="item-title">
-              {target.kind === 'accommodation' ? 'Nom de l’hébergement' : 'Titre'}
+              {activeKind === 'accommodation' ? 'Nom de l’hébergement' : 'Titre'}
             </label>
             <input
               id="item-title"
               className="input"
               required
+              placeholder={
+                activeKind === 'accommodation'
+                  ? 'Ex. Hôtel Brera, Airbnb Centre, Chez Marie...'
+                  : activeKind === 'booking'
+                    ? 'Ex. Location voiture Europcar, Vol AF1314...'
+                    : 'Ex. Duomo de Milan, Trattoria...'
+              }
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
 
-          {target.kind === 'accommodation' && (
+          {activeKind === 'accommodation' && (
             <>
               <div className="grid-2">
+                <div className="field">
+                  <label className="field__label" htmlFor="acc-city">
+                    Ville / Localisation (affichée sur l&apos;onglet du jour)
+                  </label>
+                  <input
+                    id="acc-city"
+                    className="input"
+                    placeholder="Ex. Milan, Bellagio, Venise..."
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="acc-type">
+                    Type d&apos;hébergement
+                  </label>
+                  <select
+                    id="acc-type"
+                    className="select"
+                    value={accommodationType}
+                    onChange={(e) => setAccommodationType(e.target.value as AccommodationType)}
+                  >
+                    {ACCOMMODATION_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {ACCOMMODATION_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="acc-status">
+                    Statut de la réservation
+                  </label>
+                  <select
+                    id="acc-status"
+                    className="select"
+                    value={reservationStatus}
+                    onChange={(e) => setReservationStatus(e.target.value as ReservationStatus)}
+                  >
+                    {RESERVATION_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {RESERVATION_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="acc-provider">
+                    Plateforme / Hôtelier
+                  </label>
+                  <input
+                    id="acc-provider"
+                    className="input"
+                    placeholder="Booking, Airbnb, Famille..."
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  />
+                </div>
                 <div className="field">
                   <label className="field__label" htmlFor="acc-ci-date">
                     Date d&apos;arrivée
@@ -283,7 +533,13 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                     className="input"
                     required
                     value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setCheckInDate(next);
+                      if (checkOutDate < next) {
+                        setCheckOutDate(addLocalDateDays(next, 1));
+                      }
+                    }}
                   />
                 </div>
                 <div className="field">
@@ -300,13 +556,14 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                 </div>
                 <div className="field">
                   <label className="field__label" htmlFor="acc-co-date">
-                    Date de départ
+                    Date de départ (multi-nuits supporté)
                   </label>
                   <input
                     id="acc-co-date"
                     type="date"
                     className="input"
                     required
+                    min={checkInDate}
                     value={checkOutDate}
                     onChange={(e) => setCheckOutDate(e.target.value)}
                   />
@@ -335,32 +592,21 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                   />
                 </div>
                 <div className="field">
-                  <label className="field__label" htmlFor="acc-provider">
-                    Plateforme / Hôtelier
+                  <label className="field__label" htmlFor="acc-phone">
+                    Téléphone
                   </label>
                   <input
-                    id="acc-provider"
+                    id="acc-phone"
                     className="input"
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                   />
                 </div>
-              </div>
-              <div className="field">
-                <label className="field__label" htmlFor="acc-phone">
-                  Téléphone
-                </label>
-                <input
-                  id="acc-phone"
-                  className="input"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
               </div>
             </>
           )}
 
-          {target.kind === 'booking' && (
+          {activeKind === 'booking' && (
             <>
               <div className="grid-2">
                 <div className="field">
@@ -381,6 +627,23 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                   </select>
                 </div>
                 <div className="field">
+                  <label className="field__label" htmlFor="bk-status">
+                    Statut
+                  </label>
+                  <select
+                    id="bk-status"
+                    className="select"
+                    value={reservationStatus}
+                    onChange={(e) => setReservationStatus(e.target.value as ReservationStatus)}
+                  >
+                    {RESERVATION_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {RESERVATION_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
                   <label className="field__label" htmlFor="bk-ref">
                     Référence / PNR
                   </label>
@@ -392,8 +655,19 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                   />
                 </div>
                 <div className="field">
+                  <label className="field__label" htmlFor="bk-provider">
+                    Compagnie / Agence
+                  </label>
+                  <input
+                    id="bk-provider"
+                    className="input"
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  />
+                </div>
+                <div className="field">
                   <label className="field__label" htmlFor="bk-start">
-                    Départ (date & heure locale)
+                    Début / Prise en charge (date & heure locale)
                   </label>
                   <input
                     id="bk-start"
@@ -418,7 +692,7 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                 </div>
                 <div className="field">
                   <label className="field__label" htmlFor="bk-end">
-                    Arrivée (date & heure locale)
+                    Fin / Restitution (multi-jours supporté)
                   </label>
                   <input
                     id="bk-end"
@@ -442,7 +716,7 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                 </div>
                 <div className="field">
                   <label className="field__label" htmlFor="bk-dep">
-                    Lieu de départ
+                    Lieu de départ / Prise en charge
                   </label>
                   <input
                     id="bk-dep"
@@ -453,7 +727,7 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                 </div>
                 <div className="field">
                   <label className="field__label" htmlFor="bk-arr">
-                    Lieu d&apos;arrivée
+                    Lieu d&apos;arrivée / Restitution
                   </label>
                   <input
                     id="bk-arr"
@@ -463,21 +737,50 @@ export function ItemFormDrawer({ repository, tripId, target, onClose }: ItemForm
                   />
                 </div>
               </div>
-              <div className="field">
-                <label className="field__label" htmlFor="bk-provider">
-                  Compagnie / Agence
-                </label>
-                <input
-                  id="bk-provider"
-                  className="input"
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
-                />
-              </div>
             </>
           )}
 
-          {target.kind === 'place' && (
+          {(activeKind === 'accommodation' || activeKind === 'booking') && (
+            <div className="cost-box">
+              <div className="cost-box__title">
+                Coût (€) — intégré automatiquement dans le Budget total
+              </div>
+              <div className="grid-2">
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field__label" htmlFor="item-cost-actual">
+                    Coût réel / payé (€)
+                  </label>
+                  <input
+                    id="item-cost-actual"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    className="input"
+                    placeholder="Ex. 360"
+                    value={actualEur}
+                    onChange={(e) => setActualEur(e.target.value)}
+                  />
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field__label" htmlFor="item-cost-planned">
+                    Coût prévu (€, optionnel)
+                  </label>
+                  <input
+                    id="item-cost-planned"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    className="input"
+                    placeholder="Si vide = coût réel"
+                    value={plannedEur}
+                    onChange={(e) => setPlannedEur(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeKind === 'place' && (
             <>
               <div className="grid-2">
                 <div className="field">

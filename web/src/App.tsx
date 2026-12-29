@@ -22,6 +22,20 @@ export function App({ repository, appVersion }: AppProps) {
   });
   const [conflicts, setConflicts] = useState<SyncConflictItem[]>([]);
   const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof window === 'undefined') return 'light';
+    const saved = window.localStorage.getItem('cdr-theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('cdr-theme', theme);
+    } catch {
+      // Ignore storage quota / private mode
+    }
+  }, [theme]);
 
   const refreshSync = useCallback(async () => {
     const [nextState, nextConflicts] = await Promise.all([
@@ -44,6 +58,8 @@ export function App({ repository, appVersion }: AppProps) {
       <StatusBar
         syncState={syncState}
         appVersion={appVersion}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onSyncNow={async () => {
           await repository.syncNow();
         }}

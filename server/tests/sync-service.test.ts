@@ -420,4 +420,60 @@ describe('sync-service', () => {
     expect(deferredBudgetRes.results[1]?.status).toBe('DEFERRED_PARENT_CONFLICT');
     expect(getChangesSince(db, -5).changes.trips).toHaveLength(1);
   });
+
+  it('synchronise day_cities, city, accommodation_type, status annulé et sort_order', () => {
+    const db = setupTestDb();
+
+    const pushRes = pushMutations(db, [
+      {
+        entity_type: 'trips',
+        entity_id: TRIP_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: {
+          title: 'Italie v1.1',
+          start_date: '2026-07-10',
+          end_date: '2026-07-13',
+          notes: null,
+          day_cities: { '2026-07-10': 'Milan', '2026-07-11': 'Côme' },
+        },
+      },
+      {
+        entity_type: 'accommodations',
+        entity_id: ACC_1_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: {
+          trip_id: TRIP_ID,
+          name: 'Appartement Côme',
+          city: 'Côme',
+          accommodation_type: 'airbnb',
+          status: 'planned',
+          address: null,
+          lat: null,
+          lng: null,
+          maps_url: null,
+          check_in_date: '2026-07-11',
+          check_in_time: '15:00',
+          check_out_date: '2026-07-13',
+          check_out_time: '10:00',
+          booking_ref: null,
+          provider: 'Airbnb',
+          phone: null,
+          notes: null,
+          sort_order: 0,
+        },
+      },
+    ]);
+
+    expect(pushRes.results.every((r) => r.status === 'APPLIED')).toBe(true);
+    const changes = getChangesSince(db, 0);
+    expect(changes.changes.trips[0]?.day_cities).toEqual({
+      '2026-07-10': 'Milan',
+      '2026-07-11': 'Côme',
+    });
+    expect(changes.changes.accommodations[0]?.city).toBe('Côme');
+    expect(changes.changes.accommodations[0]?.accommodation_type).toBe('airbnb');
+    expect(changes.changes.accommodations[0]?.status).toBe('planned');
+  });
 });

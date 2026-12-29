@@ -1,14 +1,22 @@
 import { computeTripTotals, deriveAccommodationPairs, type Attachment } from '@carnet-de-route/shared';
-import { ArrowLeft, CalendarDays, FileText, MapPinned, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  FileText,
+  LayoutDashboard,
+  MapPinned,
+  Wallet,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AttachmentViewerModal } from '../components/bookings/AttachmentViewerModal.js';
 import { BookingsDocumentsTab } from '../components/bookings/BookingsDocumentsTab.js';
 import { BudgetTab } from '../components/budget/BudgetTab.js';
+import { TripDashboardTab } from '../components/dashboard/TripDashboardTab.js';
 import { MapAndPoiTab } from '../components/map/MapAndPoiTab.js';
 import { RoadbookTab } from '../components/roadbook/RoadbookTab.js';
 import type { DataRepository, TripBundle } from '../data/repository.js';
 
-export type TripTabId = 'roadbook' | 'bookings' | 'map' | 'budget';
+export type TripTabId = 'roadbook' | 'dashboard' | 'bookings' | 'map' | 'budget';
 
 interface TripLayoutPageProps {
   repository: DataRepository;
@@ -29,6 +37,7 @@ function formatEur(cents: number): string {
 export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPageProps) {
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [activeTab, setActiveTab] = useState<TripTabId>('roadbook');
+  const [roadbookDayFilter, setRoadbookDayFilter] = useState<string | null>(null);
   const [viewingAttachment, setViewingAttachment] = useState<Attachment | null>(null);
 
   const loadBundle = useCallback(async () => {
@@ -75,7 +84,8 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
 
         <div className="trip-header__kpis">
           <span className="badge badge--accent">
-            Trajets hébergements : {totals.totalDistanceKm} km · {formatDuration(totals.totalDurationMinutes)} ({pairs.filter((p) => p.status === 'filled').length}/{pairs.length} renseignés)
+            Trajets hébergements : {totals.totalDistanceKm} km · {formatDuration(totals.totalDurationMinutes)} (
+            {pairs.filter((p) => p.status === 'filled').length}/{pairs.length} renseignés)
           </span>
           <span className="badge">
             Budget : {formatEur(totals.actualEurCents)} / {formatEur(totals.plannedEurCents)} prévus
@@ -84,7 +94,15 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
         </div>
       </section>
 
-      <nav className="tab-bar" aria-label="Sections du voyage">
+      <nav className="tab-bar tab-bar--5" aria-label="Sections du voyage">
+        <button
+          type="button"
+          className={`tab-bar__item ${activeTab === 'dashboard' ? 'tab-bar__item--active' : ''}`}
+          onClick={() => setActiveTab('dashboard')}
+        >
+          <LayoutDashboard size={18} />
+          <span>Aperçu</span>
+        </button>
         <button
           type="button"
           className={`tab-bar__item ${activeTab === 'roadbook' ? 'tab-bar__item--active' : ''}`}
@@ -119,10 +137,22 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
         </button>
       </nav>
 
+      {activeTab === 'dashboard' && (
+        <TripDashboardTab
+          bundle={bundle}
+          onOpenRoadbookDay={(dayDate) => {
+            setRoadbookDayFilter(dayDate);
+            setActiveTab('roadbook');
+          }}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+      )}
+
       {activeTab === 'roadbook' && (
         <RoadbookTab
           repository={repository}
           bundle={bundle}
+          initialDayFilter={roadbookDayFilter}
           onOpenAttachment={(att) => setViewingAttachment(att)}
         />
       )}

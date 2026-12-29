@@ -1,13 +1,30 @@
 import {
   ALLOWED_ATTACHMENT_MIMES,
   MAX_ATTACHMENT_BYTES,
+  diffLocalDatesDays,
+  type Accommodation,
+  type AccommodationType,
   type Attachment,
   type AttachmentMimeType,
+  type Booking,
   type LinkableEntityType,
+  type ReservationStatus,
 } from '@carnet-de-route/shared';
-import { Check, Copy, FileText, Paperclip, Trash2 } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  Copy,
+  FileText,
+  MapPin,
+  Paperclip,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import { ItemFormDrawer, type DrawerTarget } from '../roadbook/ItemFormDrawer.js';
 
 interface BookingsDocumentsTabProps {
   repository: DataRepository;
@@ -15,7 +32,29 @@ interface BookingsDocumentsTabProps {
   onOpenAttachment: (attachment: Attachment) => void;
 }
 
-type FilterKind = 'all' | 'accommodations' | 'flight' | 'train' | 'rental' | 'ticket';
+type FilterKind = 'all' | 'accommodations' | 'flight' | 'train' | 'rental' | 'ticket' | 'cancelled';
+
+const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
+  hotel: 'Hôtel',
+  airbnb: 'Airbnb',
+  family: 'Famille',
+  camping: 'Camping',
+  other: 'Hébergement',
+};
+
+function formatEur(cents: number): string {
+  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+}
+
+function statusBadge(status: ReservationStatus) {
+  if (status === 'cancelled') {
+    return <span className="badge badge--danger">Annulée</span>;
+  }
+  if (status === 'planned') {
+    return <span className="badge badge--warn">À confirmer</span>;
+  }
+  return <span className="badge badge--ok">Confirmée</span>;
+}
 
 export function BookingsDocumentsTab({
   repository,
@@ -25,6 +64,11 @@ export function BookingsDocumentsTab({
   const [filter, setFilter] = useState<FilterKind>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
+
+  const findLinkedBudget = (entityId: string) =>
+    bundle.budgetItems.find((b) => b.linked_entity_id === entityId && b.deleted_at === null) ??
+    null;
 
   const handleCopyRef = async (id: string, refText: string) => {
     try {
@@ -49,7 +93,9 @@ export function BookingsDocumentsTab({
     if (!file) return;
 
     if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
-      setUploadError(`Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`);
+      setUploadError(
+        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
+      );
       return;
     }
     if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -64,13 +110,69 @@ export function BookingsDocumentsTab({
     });
   };
 
+  const handleToggleCancelAccommodation = async (acc: Accommodation) => {
+    const nextStatus: ReservationStatus = acc.status === 'cancelled' ? 'confirmed' : 'cancelled';
+    if (
+      nextStatus === 'cancelled' &&
+      !window.confirm(
+        `Annuler l'hébergement « ${acc.name} » ? Il sera retiré du Roadbook et du Budget total (réactivable ici).`,
+      )
+    ) {
+      return;
+    }
+    await repository.saveAccommodation({ ...acc, status: nextStatus });
+    if (nextStatus === 'cancelled') {
+      const linked = findLinkedBudget(acc.id);
+      if (linked) {
+        await repository.deleteBudgetItem(linked.id);
+      }
+    }
+  };
+
+  const handleDeleteAccommodation = async (acc: Accommodation) => {
+    if (!window.confirm(`Supprimer définitivement l'hébergement « ${acc.name} » ?`)) return;
+    const linked = findLinkedBudget(acc.id);
+    if (linked) {
+      await repository.deleteBudgetItem(linked.id);
+    }
+    await repository.deleteAccommodation(acc.id);
+  };
+
+  const handleToggleCancelBooking = async (bk: Booking) => {
+    const nextStatus: ReservationStatus = bk.status === 'cancelled' ? 'confirmed' : 'cancelled';
+    if (
+      nextStatus === 'cancelled' &&
+      !window.confirm(
+        `Annuler la réservation « ${bk.title} » ? Elle sera retirée du Roadbook et du Budget total (réactivable ici).`,
+      )
+    ) {
+      return;
+    }
+    await repository.saveBooking({ ...bk, status: nextStatus });
+    if (nextStatus === 'cancelled') {
+      const linked = findLinkedBudget(bk.id);
+      if (linked) {
+        await repository.deleteBudgetItem(linked.id);
+      }
+    }
+  };
+
+  const handleDeleteBooking = async (bk: Booking) => {
+    if (!window.confirm(`Supprimer définitivement la réservation « ${bk.title} » ?`)) return;
+    const linked = findLinkedBudget(bk.id);
+    if (linked) {
+      await repository.deleteBudgetItem(linked.id);
+    }
+    await repository.deleteBooking(bk.id);
+  };
+
   const renderAttachmentsBlock = (entityType: LinkableEntityType, entityId: string) => {
     const items = bundle.attachments.filter(
       (att) => att.entity_id === entityId && att.deleted_at === null,
     );
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {items.map((att) => (
             <div key={att.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -112,38 +214,91 @@ export function BookingsDocumentsTab({
     );
   };
 
-  const filteredAccommodations =
-    filter === 'all' || filter === 'accommodations' ? bundle.accommodations : [];
+  const cancelledCount =
+    bundle.accommodations.filter((a) => a.status === 'cancelled').length +
+    bundle.bookings.filter((b) => b.status === 'cancelled').length;
+
+  const filteredAccommodations = bundle.accommodations.filter((acc) => {
+    if (filter === 'cancelled') return acc.status === 'cancelled';
+    if (filter === 'all' || filter === 'accommodations') return true;
+    return false;
+  });
 
   const filteredBookings = bundle.bookings.filter((bk) => {
+    if (filter === 'cancelled') return bk.status === 'cancelled';
     if (filter === 'all') return true;
     if (filter === 'accommodations') return false;
     if (filter === 'rental') return bk.type === 'car_rental' || bk.type === 'other_rental';
     return bk.type === filter;
   });
 
+  const activeLinkedBudget =
+    drawerTarget?.item ? findLinkedBudget(drawerTarget.item.id) : null;
+
   return (
     <div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-        {(
-          [
-            ['all', 'Tout voir'],
-            ['accommodations', 'Hébergements'],
-            ['flight', 'Vols'],
-            ['train', 'Trains'],
-            ['rental', 'Locations'],
-            ['ticket', 'Billets'],
-          ] as const
-        ).map(([key, label]) => (
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          marginBottom: 14,
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {(
+            [
+              ['all', 'Tout voir'],
+              ['accommodations', 'Hébergements'],
+              ['flight', 'Vols'],
+              ['train', 'Trains'],
+              ['rental', 'Locations'],
+              ['ticket', 'Billets'],
+              ['cancelled', `Annulées (${cancelledCount})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`btn btn--sm ${filter === key ? 'btn--primary' : ''}`}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
-            key={key}
             type="button"
-            className={`btn btn--sm ${filter === key ? 'btn--primary' : ''}`}
-            onClick={() => setFilter(key)}
+            className="btn btn--sm btn--primary"
+            onClick={() =>
+              setDrawerTarget({
+                kind: 'accommodation',
+                defaultDate: bundle.trip.start_date,
+                nextSortOrder: bundle.accommodations.length,
+              })
+            }
           >
-            {label}
+            <Plus size={14} />
+            Hébergement
           </button>
-        ))}
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() =>
+              setDrawerTarget({
+                kind: 'booking',
+                defaultDate: bundle.trip.start_date,
+              })
+            }
+          >
+            <Plus size={14} />
+            Transport / Location
+          </button>
+        </div>
       </div>
 
       {uploadError && (
@@ -156,67 +311,228 @@ export function BookingsDocumentsTab({
       )}
 
       <div className="timeline-list">
-        {filteredAccommodations.map((acc) => (
-          <article key={acc.id} className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-              <div>
-                <span className="badge badge--ok">Hébergement</span>
-                <h3 style={{ margin: '6px 0 2px' }}>{acc.name}</h3>
-                <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                  Du {acc.check_in_date} ({acc.check_in_time ?? '--:--'}) au {acc.check_out_date} (
-                  {acc.check_out_time ?? '--:--'})
-                </div>
-                {acc.address && <div style={{ fontSize: '0.88rem' }}>{acc.address}</div>}
-              </div>
-
-              {acc.booking_ref && (
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={() => void handleCopyRef(acc.id, acc.booking_ref!)}
-                >
-                  {copiedId === acc.id ? <Check size={14} /> : <Copy size={14} />}
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>{acc.booking_ref}</span>
-                </button>
-              )}
-            </div>
-            {renderAttachmentsBlock('accommodations', acc.id)}
-          </article>
-        ))}
-
-        {filteredBookings.map((bk) => (
-          <article key={bk.id} className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-              <div>
-                <span className="badge badge--primary">{bk.provider ?? bk.type}</span>
-                <h3 style={{ margin: '6px 0 2px' }}>{bk.title}</h3>
-                <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                  Départ : {bk.start_local_datetime.replace('T', ' ')}
-                  {bk.start_timezone ? ` (${bk.start_timezone})` : ''}
-                </div>
-                {bk.end_local_datetime && (
-                  <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                    Arrivée : {bk.end_local_datetime.replace('T', ' ')}
-                    {bk.end_timezone ? ` (${bk.end_timezone})` : ''}
+        {filteredAccommodations.map((acc) => {
+          const nights = Math.max(0, diffLocalDatesDays(acc.check_in_date, acc.check_out_date));
+          const linkedBudget = findLinkedBudget(acc.id);
+          const isCancelled = acc.status === 'cancelled';
+          return (
+            <article
+              key={acc.id}
+              className={`card ${isCancelled ? 'card--cancelled' : acc.status === 'planned' ? 'card--proposed' : ''}`}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span className="badge badge--primary">
+                      {ACC_TYPE_LABELS[acc.accommodation_type ?? 'hotel']}
+                    </span>
+                    {statusBadge(acc.status ?? 'confirmed')}
+                    {acc.city && (
+                      <span className="badge">
+                        <MapPin size={12} />
+                        {acc.city}
+                      </span>
+                    )}
+                    {nights > 0 && (
+                      <span className="badge">
+                        {nights} nuit{nights > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    {linkedBudget && (
+                      <span className="badge badge--accent">
+                        {formatEur(linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents)}
+                      </span>
+                    )}
                   </div>
-                )}
-              </div>
+                  <h3
+                    style={{
+                      margin: '6px 0 2px',
+                      textDecoration: isCancelled ? 'line-through' : undefined,
+                    }}
+                  >
+                    {acc.name}
+                  </h3>
+                  <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+                    Du {acc.check_in_date} ({acc.check_in_time ?? '--:--'}) au {acc.check_out_date} (
+                    {acc.check_out_time ?? '--:--'})
+                  </div>
+                  {acc.address && <div style={{ fontSize: '0.88rem' }}>{acc.address}</div>}
+                </div>
 
-              {bk.booking_ref && (
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={() => void handleCopyRef(bk.id, bk.booking_ref!)}
-                >
-                  {copiedId === bk.id ? <Check size={14} /> : <Copy size={14} />}
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>{bk.booking_ref}</span>
-                </button>
-              )}
-            </div>
-            {renderAttachmentsBlock('bookings', bk.id)}
-          </article>
-        ))}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {acc.booking_ref && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => void handleCopyRef(acc.id, acc.booking_ref!)}
+                    >
+                      {copiedId === acc.id ? <Check size={14} /> : <Copy size={14} />}
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>{acc.booking_ref}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() =>
+                      setDrawerTarget({
+                        kind: 'accommodation',
+                        item: acc,
+                        defaultDate: acc.check_in_date,
+                        nextSortOrder: acc.sort_order,
+                      })
+                    }
+                  >
+                    <Pencil size={14} />
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn--sm ${isCancelled ? '' : 'btn--danger'}`}
+                    onClick={() => void handleToggleCancelAccommodation(acc)}
+                  >
+                    {isCancelled ? <RotateCcw size={14} /> : <Ban size={14} />}
+                    {isCancelled ? 'Réactiver' : 'Annuler'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger"
+                    aria-label={`Supprimer ${acc.name}`}
+                    onClick={() => void handleDeleteAccommodation(acc)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              {renderAttachmentsBlock('accommodations', acc.id)}
+            </article>
+          );
+        })}
+
+        {filteredBookings.map((bk) => {
+          const startDate = bk.start_local_datetime.slice(0, 10);
+          const endDate = bk.end_local_datetime ? bk.end_local_datetime.slice(0, 10) : null;
+          const spanDays =
+            endDate && endDate > startDate ? diffLocalDatesDays(startDate, endDate) + 1 : 0;
+          const linkedBudget = findLinkedBudget(bk.id);
+          const isCancelled = bk.status === 'cancelled';
+
+          return (
+            <article
+              key={bk.id}
+              className={`card ${isCancelled ? 'card--cancelled' : bk.status === 'planned' ? 'card--proposed' : ''}`}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span className="badge badge--primary">{bk.provider ?? bk.type}</span>
+                    {statusBadge(bk.status ?? 'confirmed')}
+                    {spanDays > 1 && <span className="badge">{spanDays} jours</span>}
+                    {linkedBudget && (
+                      <span className="badge badge--accent">
+                        {formatEur(linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents)}
+                      </span>
+                    )}
+                  </div>
+                  <h3
+                    style={{
+                      margin: '6px 0 2px',
+                      textDecoration: isCancelled ? 'line-through' : undefined,
+                    }}
+                  >
+                    {bk.title}
+                  </h3>
+                  <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+                    Début : {bk.start_local_datetime.replace('T', ' ')}
+                    {bk.start_timezone ? ` (${bk.start_timezone})` : ''}
+                  </div>
+                  {bk.end_local_datetime && (
+                    <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+                      Fin : {bk.end_local_datetime.replace('T', ' ')}
+                      {bk.end_timezone ? ` (${bk.end_timezone})` : ''}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {bk.booking_ref && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => void handleCopyRef(bk.id, bk.booking_ref!)}
+                    >
+                      {copiedId === bk.id ? <Check size={14} /> : <Copy size={14} />}
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>{bk.booking_ref}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() =>
+                      setDrawerTarget({
+                        kind: 'booking',
+                        item: bk,
+                        defaultDate: startDate,
+                      })
+                    }
+                  >
+                    <Pencil size={14} />
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn--sm ${isCancelled ? '' : 'btn--danger'}`}
+                    onClick={() => void handleToggleCancelBooking(bk)}
+                  >
+                    {isCancelled ? <RotateCcw size={14} /> : <Ban size={14} />}
+                    {isCancelled ? 'Réactiver' : 'Annuler'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger"
+                    aria-label={`Supprimer ${bk.title}`}
+                    onClick={() => void handleDeleteBooking(bk)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              {renderAttachmentsBlock('bookings', bk.id)}
+            </article>
+          );
+        })}
+
+        {filteredAccommodations.length === 0 && filteredBookings.length === 0 && (
+          <div className="card" style={{ color: 'var(--muted)' }}>
+            Aucune réservation dans ce filtre.
+          </div>
+        )}
       </div>
+
+      {drawerTarget && (
+        <ItemFormDrawer
+          repository={repository}
+          tripId={bundle.trip.id}
+          target={drawerTarget}
+          linkedBudgetItem={activeLinkedBudget}
+          onClose={() => setDrawerTarget(null)}
+        />
+      )}
     </div>
   );
 }

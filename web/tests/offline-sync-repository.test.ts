@@ -229,6 +229,7 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      sort_order: 0,
       notes: null,
     });
     await repo.saveBudgetItem({
@@ -842,6 +843,7 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      sort_order: 0,
       notes: null,
     });
     dbDirect.close();
@@ -859,6 +861,7 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      sort_order: 0,
       notes: null,
     });
     await repo.addAttachment(trip.id, 'places_activities', PLACE_ID, {

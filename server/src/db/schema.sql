@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS trips (
   title TEXT NOT NULL,
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL,
-  notes TEXT
+  notes TEXT,
+  day_cities TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_trips_seq ON trips (server_seq);
@@ -34,6 +35,9 @@ CREATE TABLE IF NOT EXISTS accommodations (
   deleted_at TEXT,
   trip_id TEXT NOT NULL REFERENCES trips(id),
   name TEXT NOT NULL,
+  city TEXT,
+  accommodation_type TEXT NOT NULL DEFAULT 'hotel',
+  status TEXT NOT NULL DEFAULT 'confirmed',
   address TEXT,
   lat REAL,
   lng REAL,
@@ -82,6 +86,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   deleted_at TEXT,
   trip_id TEXT NOT NULL REFERENCES trips(id),
   type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'confirmed',
   title TEXT NOT NULL,
   provider TEXT,
   booking_ref TEXT,
@@ -119,6 +124,7 @@ CREATE TABLE IF NOT EXISTS places_activities (
   lng REAL,
   maps_url TEXT,
   status TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   notes TEXT
 );
 

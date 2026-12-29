@@ -110,7 +110,7 @@ a {
 /* Conteneur principal */
 .page-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 16px 14px 92px;
   flex: 1;
@@ -291,6 +291,10 @@ a {
   box-shadow: 0 -2px 10px rgba(28, 36, 43, 0.08);
 }
 
+.tab-bar--5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .tab-bar__item {
   min-height: 54px;
   border: none;
@@ -448,4 +452,363 @@ a {
     max-width: 760px;
     border-radius: var(--radius-lg);
   }
+}
+
+/* Sélecteur de type dans le formulaire + Étape et bloc coût */
+.kind-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cost-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.cost-box__title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+
+/* États visuels des réservations et cartes sélectionnées */
+.card--proposed {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: var(--warning);
+}
+
+.card--cancelled {
+  opacity: 0.7;
+  border-color: var(--danger);
+  background: var(--bg-subtle);
+}
+
+.entry-card--ongoing {
+  padding: 10px 14px;
+  background: var(--surface-elevated);
+  border-left: 4px solid var(--primary);
+}
+
+.entry-card--selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+/* Barre d'outils Roadbook, pilules par jour et édition rapide ville */
+.roadbook-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.day-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.day-pill {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.83rem;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-pill--active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.day-pill__city {
+  opacity: 0.88;
+  font-weight: 500;
+}
+
+.day-section__heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.day-city-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input--inline {
+  min-height: 34px;
+  padding: 4px 10px;
+  width: 170px;
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+
+.select--compact {
+  min-height: 36px;
+  padding: 4px 8px;
+  width: auto;
+  max-width: 220px;
+  font-size: 0.82rem;
+}
+
+/* Bloc Idées non planifiées */
+.backlog-drawer__toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.backlog-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Split-screen Roadbook + Carte synchronisée */
+.split-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.split-workspace__map {
+  display: none;
+}
+
+.split-workspace--map-mobile .split-workspace__list {
+  display: none;
+}
+
+.split-workspace--map-mobile .split-workspace__map {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .mobile-map-toggle {
+    display: none;
+  }
+
+  .split-workspace {
+    grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+  }
+
+  .split-workspace__map,
+  .split-workspace--map-mobile .split-workspace__list,
+  .split-workspace--map-mobile .split-workspace__map {
+    display: block;
+  }
+
+  .split-map-sticky {
+    position: sticky;
+    top: calc(var(--status-bar-height) + 14px);
+  }
+}
+
+/* Tableau de bord (Aperçu type Triprise) */
+.dashboard-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dashboard-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 900px) {
+  .dashboard-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.kpi-card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.kpi-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.kpi-card__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.kpi-card__value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.kpi-card__sub {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.kpi-progress {
+  margin-top: 4px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.kpi-progress__fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: var(--radius-pill);
+}
+
+.dashboard-main {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 900px) {
+  .dashboard-main {
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+}
+
+.dashboard-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.day-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.day-strip__card {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.day-strip__card:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.day-strip__num {
+  font-weight: 800;
+  color: var(--primary);
+  font-size: 0.9rem;
+}
+
+.day-strip__date {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.day-strip__city {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.day-strip__count {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.budget-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.budget-bars__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-bars__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.budget-bars__track {
+  position: relative;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.budget-bars__planned {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--border-strong);
+  opacity: 0.45;
+  border-radius: var(--radius-pill);
+}
+
+.budget-bars__actual {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius-pill);
 }

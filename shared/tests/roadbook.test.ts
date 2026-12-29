@@ -33,12 +33,16 @@ function makeAccommodation(
   checkIn: string,
   checkOut: string,
   sortOrder = 0,
+  overrides: Partial<Accommodation> = {},
 ): Accommodation {
   return {
     ...BASE_META,
     id,
     trip_id: TRIP_ID,
     name,
+    city: name,
+    accommodation_type: 'hotel',
+    status: 'confirmed',
     address: `${name} Adresse`,
     lat: 45.46,
     lng: 9.19,
@@ -52,6 +56,7 @@ function makeAccommodation(
     phone: null,
     notes: null,
     sort_order: sortOrder,
+    ...overrides,
   };
 }
 
@@ -217,6 +222,7 @@ describe('groupRoadbookByDay', () => {
       start_date: '2026-07-10',
       end_date: '2026-07-12',
       notes: null,
+      day_cities: {},
     };
 
     const acc1 = makeAccommodation(ACC_1_ID, 'Milan', '2026-07-10', '2026-07-11');
@@ -227,6 +233,7 @@ describe('groupRoadbookByDay', () => {
       id: '55555555-5555-4555-8555-555555555551',
       trip_id: TRIP_ID,
       type: 'flight',
+      status: 'confirmed',
       title: 'Vol Paris -> Milan',
       provider: 'Air France',
       booking_ref: 'AF1234',
@@ -257,6 +264,7 @@ describe('groupRoadbookByDay', () => {
       lng: 9.19,
       maps_url: null,
       status: 'planned',
+      sort_order: 0,
       notes: null,
     };
 
@@ -311,5 +319,87 @@ describe('groupRoadbookByDay', () => {
     ]);
     expect(grouped.unscheduledIdeas).toHaveLength(1);
     expect(grouped.unscheduledIdeas[0]?.id).toBe(idea.id);
+    expect(grouped.days[0]?.city).toBe('Milan');
+    expect(grouped.days[0]?.citySource).toBe('accommodation');
+    expect(grouped.days[1]?.city).toBe('Côme');
+  });
+
+  it('gère les hébergements et locations multi-jours, les villes manuelles par défaut et exclut les réservations annulées', () => {
+    const trip: Trip = {
+      ...BASE_META,
+      id: TRIP_ID,
+      title: 'Roadtrip multi-jours',
+      start_date: '2026-07-10',
+      end_date: '2026-07-13',
+      notes: null,
+      day_cities: {
+        '2026-07-10': 'Ville manuelle ignorée',
+        '2026-07-13': 'Aéroport Malpensa',
+      },
+    };
+
+    const accMulti = makeAccommodation(ACC_1_ID, 'Airbnb Côme', '2026-07-10', '2026-07-13', 0, {
+      city: 'Côme',
+      accommodation_type: 'airbnb',
+    });
+    const accCancelled = makeAccommodation(ACC_2_ID, 'Hôtel Annulé', '2026-07-11', '2026-07-12', 1, {
+      city: 'Bergame',
+      status: 'cancelled',
+    });
+
+    const carRental: Booking = {
+      ...BASE_META,
+      id: '55555555-5555-4555-8555-555555555560',
+      trip_id: TRIP_ID,
+      type: 'car_rental',
+      status: 'confirmed',
+      title: 'Location Fiat 500',
+      provider: 'Sixt',
+      booking_ref: 'SIXT-99',
+      start_local_datetime: '2026-07-10T10:00',
+      start_timezone: null,
+      end_local_datetime: '2026-07-12T18:00',
+      end_timezone: null,
+      departure_location: 'Malpensa',
+      arrival_location: 'Malpensa',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      notes: null,
+    };
+
+    const cancelledBooking: Booking = {
+      ...carRental,
+      id: '55555555-5555-4555-8555-555555555561',
+      title: 'Train annulé',
+      status: 'cancelled',
+    };
+
+    const grouped = groupRoadbookByDay(
+      trip,
+      [accMulti, accCancelled],
+      [],
+      [carRental, cancelledBooking],
+      [],
+    );
+
+    expect(grouped.days.map((d) => d.city)).toEqual(['Côme', 'Côme', 'Côme', 'Aéroport Malpensa']);
+    expect(grouped.days[0]?.citySource).toBe('accommodation');
+    expect(grouped.days[3]?.citySource).toBe('manual');
+
+    expect(grouped.days[0]?.entries.map((e) => e.kind)).toEqual([
+      'booking_start',
+      'accommodation_checkin',
+    ]);
+    expect(grouped.days[1]?.entries.map((e) => e.kind)).toEqual([
+      'accommodation_stay',
+      'booking_ongoing',
+    ]);
+    expect(grouped.days[2]?.entries.map((e) => e.kind)).toEqual([
+      'accommodation_stay',
+      'booking_end',
+    ]);
+    expect(grouped.days[3]?.entries.map((e) => e.kind)).toEqual(['accommodation_checkout']);
   });
 });
