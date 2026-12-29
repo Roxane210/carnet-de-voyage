@@ -255,8 +255,11 @@ test.describe.serial('Carnet de Route E2E — CUJs 1 à 5, Hors-ligne et Conflit
     // Arbitrage des conflits côté Pixel 8
     await pixelPage.getByRole('button', { name: /Arbitrer \((2|3)\)/ }).click();
     const keepLocalBtn = pixelPage.getByRole('button', { name: 'Garder ma version', exact: true });
-    while ((await keepLocalBtn.count()) > 0) {
+    let remainingKeep = await keepLocalBtn.count();
+    while (remainingKeep > 0) {
       await keepLocalBtn.first().click();
+      await expect(keepLocalBtn).toHaveCount(remainingKeep - 1);
+      remainingKeep -= 1;
     }
     await pixelPage
       .getByRole('button', { name: 'Restaurer et garder ma version', exact: true })

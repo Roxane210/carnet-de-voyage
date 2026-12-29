@@ -38,7 +38,15 @@ export function BudgetTab({ repository, bundle }: BudgetTabProps) {
   const [actualEur, setActualEur] = useState('');
   const [plannedEur, setPlannedEur] = useState('');
 
-  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems);
+  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
+    accommodations: bundle.accommodations,
+    bookings: bundle.bookings,
+  });
+
+  const cancelledEntityIds = new Set<string>([
+    ...bundle.accommodations.filter((a) => a.status === 'cancelled').map((a) => a.id),
+    ...bundle.bookings.filter((b) => b.status === 'cancelled').map((b) => b.id),
+  ]);
 
   const handleQuickAdd = async (e: FormEvent) => {
     e.preventDefault();
@@ -188,37 +196,46 @@ export function BudgetTab({ repository, bundle }: BudgetTabProps) {
           Détail des lignes ({bundle.budgetItems.length})
         </h3>
         <div className="timeline-list">
-          {bundle.budgetItems.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 10,
-                paddingBottom: 8,
-                borderBottom: '1px solid var(--border)',
-              }}
-            >
-              <div>
-                <span className="badge">{CATEGORY_LABELS[item.category]}</span>{' '}
-                <strong>{item.label}</strong>
-                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-                  Prévu : {formatEur(item.planned_eur_cents)} · Réel :{' '}
-                  {formatEur(item.actual_eur_cents)}
-                  {item.expense_date ? ` · ${item.expense_date}` : ''}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn--sm btn--danger"
-                aria-label={`Supprimer ${item.label}`}
-                onClick={() => void repository.deleteBudgetItem(item.id)}
+          {bundle.budgetItems.map((item) => {
+            const isExcluded = Boolean(
+              item.linked_entity_id && cancelledEntityIds.has(item.linked_entity_id),
+            );
+            return (
+              <div
+                key={item.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  paddingBottom: 8,
+                  borderBottom: '1px solid var(--border)',
+                  opacity: isExcluded ? 0.6 : 1,
+                }}
               >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+                <div>
+                  <span className="badge">{CATEGORY_LABELS[item.category]}</span>{' '}
+                  {isExcluded && <span className="badge badge--danger">Annulé (exclu)</span>}{' '}
+                  <strong style={{ textDecoration: isExcluded ? 'line-through' : undefined }}>
+                    {item.label}
+                  </strong>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                    Prévu : {formatEur(item.planned_eur_cents)} · Réel :{' '}
+                    {formatEur(item.actual_eur_cents)}
+                    {item.expense_date ? ` · ${item.expense_date}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--danger"
+                  aria-label={`Supprimer ${item.label}`}
+                  onClick={() => void repository.deleteBudgetItem(item.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

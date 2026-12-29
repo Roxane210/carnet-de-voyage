@@ -29,6 +29,15 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 a {
   color: var(--primary);
 }
@@ -46,7 +55,7 @@ a {
   top: 0;
   z-index: 30;
   min-height: var(--status-bar-height);
-  background: var(--primary);
+  background: var(--primary-bg, var(--primary));
   color: #ffffff;
   display: flex;
   flex-wrap: wrap;
@@ -139,8 +148,8 @@ a {
 }
 
 .btn--primary {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--primary-bg, var(--primary));
+  border-color: var(--primary-bg, var(--primary));
   color: #ffffff;
 }
 
@@ -149,8 +158,8 @@ a {
 }
 
 .btn--accent {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-bg, var(--accent));
+  border-color: var(--accent-bg, var(--accent));
   color: #ffffff;
 }
 
@@ -254,7 +263,7 @@ a {
   gap: 12px;
 }
 
-/* En-tête voyage & navigation 4 onglets */
+/* En-tête voyage & navigation 5 onglets */
 .trip-header {
   display: flex;
   flex-direction: column;
@@ -519,8 +528,8 @@ a {
 }
 
 .day-pill {
-  min-height: 36px;
-  padding: 5px 12px;
+  min-height: 40px;
+  padding: 6px 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -534,8 +543,8 @@ a {
 }
 
 .day-pill--active {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--primary-bg, var(--primary));
+  border-color: var(--primary-bg, var(--primary));
   color: #ffffff;
 }
 
@@ -658,6 +667,8 @@ a {
 
 .kpi-card {
   cursor: pointer;
+  width: 100%;
+  text-align: left;
   display: flex;
   flex-direction: column;
   gap: 4px;

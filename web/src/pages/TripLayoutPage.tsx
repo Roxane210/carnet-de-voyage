@@ -65,7 +65,10 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
   }
 
   const pairs = deriveAccommodationPairs(bundle.accommodations, bundle.accommodationLegs);
-  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems);
+  const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
+    accommodations: bundle.accommodations,
+    bookings: bundle.bookings,
+  });
 
   return (
     <main className="page-container">

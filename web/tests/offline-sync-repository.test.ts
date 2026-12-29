@@ -883,4 +883,176 @@ describe('OfflineSyncRepository', () => {
     unsubscribe();
     onlineSpy.mockRestore();
   });
+
+  it('normalise proprement d’anciens enregistrements v1.0 en IndexedDB (day_cities, status, sort_order)', async () => {
+    const dbName = uniqueDbName('legacy-v10');
+    const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const tripId = '11111111-1111-4111-8111-111111111199';
+    const accId = '22222222-2222-4222-8222-222222222299';
+    const bkId = '33333333-3333-4333-8333-333333333399';
+    const plId = '44444444-4444-4444-8444-444444444499';
+    const now = new Date().toISOString();
+
+    const rawDb = new CarnetDeRouteDb(dbName);
+    await rawDb.trips.put({
+      id: tripId,
+      version: 1,
+      server_seq: 1,
+      updated_at: now,
+      updated_by_device: 'PC',
+      deleted_at: null,
+      title: 'Legacy',
+      start_date: '2026-08-01',
+      end_date: '2026-08-03',
+      notes: null,
+    } as never);
+    await rawDb.accommodations.put({
+      id: accId,
+      version: 1,
+      server_seq: 1,
+      updated_at: now,
+      updated_by_device: 'PC',
+      deleted_at: null,
+      trip_id: tripId,
+      name: 'Legacy Hotel',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      check_in_date: '2026-08-01',
+      check_in_time: null,
+      check_out_date: '2026-08-03',
+      check_out_time: null,
+      booking_ref: null,
+      provider: null,
+      phone: null,
+      notes: null,
+      sort_order: 0,
+    } as never);
+    await rawDb.bookings.put({
+      id: bkId,
+      version: 1,
+      server_seq: 1,
+      updated_at: now,
+      updated_by_device: 'PC',
+      deleted_at: null,
+      trip_id: tripId,
+      type: 'flight',
+      title: 'Legacy Flight',
+      provider: null,
+      booking_ref: null,
+      start_local_datetime: '2026-08-01T08:00',
+      start_timezone: null,
+      end_local_datetime: null,
+      end_timezone: null,
+      departure_location: null,
+      arrival_location: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      notes: null,
+    } as never);
+    await rawDb.places_activities.put({
+      id: plId,
+      version: 1,
+      server_seq: 1,
+      updated_at: now,
+      updated_by_device: 'PC',
+      deleted_at: null,
+      trip_id: tripId,
+      day_date: '2026-08-01',
+      start_local_time: null,
+      title: 'Legacy Place',
+      category: 'sight',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'planned',
+      notes: null,
+    } as never);
+    rawDb.close();
+
+    const repo = new OfflineSyncRepository({ dbName });
+    const trips = await repo.listTrips();
+    expect(trips[0]?.day_cities).toEqual({});
+
+    const bundle = await repo.getTripBundle(tripId);
+    expect(bundle?.trip.day_cities).toEqual({});
+    expect(bundle?.accommodations[0]?.city).toBeNull();
+    expect(bundle?.accommodations[0]?.accommodation_type).toBe('hotel');
+    expect(bundle?.accommodations[0]?.status).toBe('confirmed');
+    expect(bundle?.bookings[0]?.status).toBe('confirmed');
+    expect(bundle?.places[0]?.sort_order).toBe(0);
+
+    // Sauvegarde sans préciser les champs optionnels conserve les valeurs existantes / défauts
+    await repo.saveTrip({
+      id: tripId,
+      title: 'Legacy Updated',
+      start_date: '2026-08-01',
+      end_date: '2026-08-03',
+      notes: null,
+    });
+    await repo.saveAccommodation({
+      id: accId,
+      trip_id: tripId,
+      name: 'Legacy Hotel Updated',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      check_in_date: '2026-08-01',
+      check_in_time: null,
+      check_out_date: '2026-08-03',
+      check_out_time: null,
+      booking_ref: null,
+      provider: null,
+      phone: null,
+      notes: null,
+      sort_order: 0,
+    });
+    await repo.saveBooking({
+      id: bkId,
+      trip_id: tripId,
+      type: 'flight',
+      title: 'Legacy Flight Updated',
+      provider: null,
+      booking_ref: null,
+      start_local_datetime: '2026-08-01T08:00',
+      start_timezone: null,
+      end_local_datetime: null,
+      end_timezone: null,
+      departure_location: null,
+      arrival_location: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      notes: null,
+    });
+    await repo.savePlaceActivity({
+      id: plId,
+      trip_id: tripId,
+      day_date: '2026-08-01',
+      start_local_time: null,
+      title: 'Legacy Place Updated',
+      category: 'sight',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'planned',
+      notes: null,
+    });
+
+    const updated = await repo.getTripBundle(tripId);
+    expect(updated?.accommodations[0]?.status).toBe('confirmed');
+    expect(updated?.bookings[0]?.status).toBe('confirmed');
+    expect(updated?.places[0]?.sort_order).toBe(0);
+
+    onlineSpy.mockRestore();
+  });
 });

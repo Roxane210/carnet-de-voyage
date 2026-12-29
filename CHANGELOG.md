@@ -3,6 +3,16 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.1] - 2026-12-29
+
+### Corrigé
+- **Carte interactive (`InteractiveTripMap`) :** Correction du rechargement des marqueurs au retour du réseau (`online`), ajout d'un `ResizeObserver` appelant `map.invalidateSize()` (évite les tuiles grises sur Pixel 8 lors du basculement « Voir la carte »), montage à la demande sur mobile, filtrage des réservations multi-jours sur les jours intermédiaires et construction DOM sécurisée des popups sans HTML brut.
+- **Unification Carte & POI :** `MapAndPoiTab` réutilise `InteractiveTripMap` (suppression de ~180 lignes dupliquées) et exclut les hébergements/réservations annulés de la carte et du sélecteur « Autour de ».
+- **Budget & Réactivation :** Annuler puis réactiver un hébergement ou une réservation préserve son coût lié ; les trajets et budgets liés à des éléments annulés sont exclus automatiquement de `computeTripTotals` (avec badge `Annulé (exclu)` dans l'onglet Budget).
+- **Export ZIP & Migration SQLite :** Désérialisation propre de `trip.day_cities` dans `export-service.ts`, exécution transactionnelle de la migration `002_v1_1_planning` avec test dédié `v1.0 → v1.1` et garde-fou `MAX_SPAN_DAYS` contre les fautes de frappe d'année.
+- **Validation formulaire & UX Roadbook :** Validation des bornes `lat`/`lng` et `end >= start` dans `ItemFormDrawer` (empêche tout blocage HTTP 400 en synchronisation), boutons « Monter / Descendre » limités au même créneau horaire, édition de ville cohérente lorsqu'un hébergement couvre le jour, et affichage lisible des objets `day_cities` dans `ConflictResolverModal`.
+- **Accessibilité & Mode sombre WCAG AA :** Passage des 4 cartes KPI du Tableau de bord en vrais `<button>`, ajout d'`aria-label` sur les boutons d'édition du Roadbook, fermeture `Escape` sur les modales, contrastes ≥ 4,5:1 en mode sombre (`--primary-bg` / `--accent-bg`) et fond lisible sur le champ d'appareil dans `StatusBar`.
+
 ## [1.1.0] - 2026-12-29
 
 ### Ajouté

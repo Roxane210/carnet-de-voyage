@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest';
+import { computeTripTotals } from '@carnet-de-route/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConflictResolverModal } from '../src/components/ConflictResolverModal.js';
 import { BookingsDocumentsTab } from '../src/components/bookings/BookingsDocumentsTab.js';
+import { TripDashboardTab } from '../src/components/dashboard/TripDashboardTab.js';
 import { RoadbookTab } from '../src/components/roadbook/RoadbookTab.js';
 import { MockRepository } from '../src/data/mock-repository.js';
 import { MOCK_TRIP_ITALY_ID } from '../src/data/mock-seed.js';
@@ -90,12 +93,17 @@ describe('RoadbookTab UI', () => {
     });
   });
 
-  it('permet de modifier et annuler une réservation dans l’onglet Réservations', async () => {
+  it('permet d’annuler puis réactiver une réservation dans Réservations en préservant son coût lié', async () => {
     const repo = new MockRepository();
     const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
-    render(
+    const initialTotals = computeTripTotals(bundle!.accommodationLegs, bundle!.budgetItems, {
+      accommodations: bundle!.accommodations,
+      bookings: bundle!.bookings,
+    });
+
+    const { rerender } = render(
       <BookingsDocumentsTab
         repository={repo}
         bundle={bundle!}
@@ -110,8 +118,92 @@ describe('RoadbookTab UI', () => {
     await waitFor(async () => {
       const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
       expect(updated?.accommodations.some((a) => a.status === 'cancelled')).toBe(true);
+      const afterCancelTotals = computeTripTotals(updated!.accommodationLegs, updated!.budgetItems, {
+        accommodations: updated!.accommodations,
+        bookings: updated!.bookings,
+      });
+      expect(afterCancelTotals.actualEurCents).toBeLessThan(initialTotals.actualEurCents);
+    });
+
+    // Réactiver -> le coût lié revient intact dans les totaux
+    const cancelledBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    rerender(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={cancelledBundle!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Réactiver' }));
+
+    await waitFor(async () => {
+      const restored = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const restoredTotals = computeTripTotals(restored!.accommodationLegs, restored!.budgetItems, {
+        accommodations: restored!.accommodations,
+        bookings: restored!.bookings,
+      });
+      expect(restoredTotals.actualEurCents).toBe(initialTotals.actualEurCents);
     });
 
     confirmSpy.mockRestore();
+  });
+
+  it('rejette des coordonnées hors bornes dans le formulaire et formate day_cities dans ConflictResolverModal', async () => {
+    const repo = new MockRepository();
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    render(<RoadbookTab repository={repo} bundle={bundle!} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Étape / Note / POI' }));
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Lieu invalide' } });
+    fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '9.19' } });
+    fireEvent.submit(screen.getByLabelText('Titre').closest('form')!);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/entre -90 et 90/);
+
+    cleanup();
+    render(
+      <ConflictResolverModal
+        conflicts={[
+          {
+            id: 'conf-1',
+            entity_type: 'trips',
+            entity_id: MOCK_TRIP_ITALY_ID,
+            local_record: { title: 'Italie', day_cities: { '2026-07-13': 'Vérone' } },
+            server_record: { title: 'Italie', day_cities: { '2026-07-13': 'Padoue' } },
+            local_deleted: false,
+            server_deleted: false,
+            server_device: 'Tablette',
+            detected_at: new Date().toISOString(),
+          },
+        ]}
+        onResolve={async () => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText('2026-07-13: Vérone')).toBeInTheDocument();
+    expect(screen.getByText('2026-07-13: Padoue')).toBeInTheDocument();
+  });
+
+  it('affiche les KPI clavier et la bande des jours dans TripDashboardTab', async () => {
+    const repo = new MockRepository();
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const onOpenDay = vi.fn();
+    const onNav = vi.fn();
+
+    render(
+      <TripDashboardTab
+        bundle={bundle!}
+        onOpenRoadbookDay={onOpenDay}
+        onNavigateTab={onNav}
+      />,
+    );
+
+    const budgetKpi = screen.getByRole('button', { name: /Budget réel \/ prévu/ });
+    fireEvent.click(budgetKpi);
+    expect(onNav).toHaveBeenCalledWith('budget');
+
+    fireEvent.click(screen.getByRole('button', { name: /J1.*Milan/ }));
+    expect(onOpenDay).toHaveBeenCalledWith('2026-07-10');
   });
 });
