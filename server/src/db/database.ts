@@ -36,6 +36,28 @@ export function openDatabase(dbPath: string, dataDir: string): SqliteDb {
   return db;
 }
 
+export function parseTripDayCities(raw: unknown): Record<string, string> {
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, string>;
+      }
+    } catch {
+      return {};
+    }
+    return {};
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, string>;
+  }
+  return {};
+}
+
+export function deserializeTripRow<T extends Record<string, unknown>>(row: T): T {
+  return { ...row, day_cities: parseTripDayCities(row.day_cities) };
+}
+
 function hasColumn(db: SqliteDb, table: string, column: string): boolean {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   return columns.some((c) => c.name === column);
@@ -88,22 +110,25 @@ function applyMigrations(db: SqliteDb, backupsDir: string, allowPreBackup: boole
       db.exec(`VACUUM INTO '${escapeSqliteString(preBackupPath)}'`);
     }
 
-    addColumnIfMissing(db, 'trips', 'day_cities', "TEXT NOT NULL DEFAULT '{}'");
-    addColumnIfMissing(db, 'accommodations', 'city', 'TEXT');
-    addColumnIfMissing(
-      db,
-      'accommodations',
-      'accommodation_type',
-      "TEXT NOT NULL DEFAULT 'hotel'",
-    );
-    addColumnIfMissing(db, 'accommodations', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
-    addColumnIfMissing(db, 'bookings', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
-    addColumnIfMissing(db, 'places_activities', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+    const apply002 = db.transaction(() => {
+      addColumnIfMissing(db, 'trips', 'day_cities', "TEXT NOT NULL DEFAULT '{}'");
+      addColumnIfMissing(db, 'accommodations', 'city', 'TEXT');
+      addColumnIfMissing(
+        db,
+        'accommodations',
+        'accommodation_type',
+        "TEXT NOT NULL DEFAULT 'hotel'",
+      );
+      addColumnIfMissing(db, 'accommodations', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
+      addColumnIfMissing(db, 'bookings', 'status', "TEXT NOT NULL DEFAULT 'confirmed'");
+      addColumnIfMissing(db, 'places_activities', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
 
-    db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
-      migration002,
-      new Date().toISOString(),
-    );
+      db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
+        migration002,
+        new Date().toISOString(),
+      );
+    });
+    apply002();
   }
 }
 

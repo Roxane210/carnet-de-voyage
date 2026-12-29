@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase, type SqliteDb } from '../src/db/database.js';
+import { createTripExportArchive } from '../src/services/export-service.js';
 import {
   getChangesSince,
   pushMutations,
@@ -475,5 +477,58 @@ describe('sync-service', () => {
     expect(changes.changes.accommodations[0]?.city).toBe('Côme');
     expect(changes.changes.accommodations[0]?.accommodation_type).toBe('airbnb');
     expect(changes.changes.accommodations[0]?.status).toBe('planned');
+  });
+
+  it('migre automatiquement une base v1.0 vers v1.1 avec sauvegarde VACUUM INTO et exporte day_cities en objet', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdr-mig-v10-'));
+    tempDirs.push(dir);
+    const dbPath = path.join(dir, 'voyage.db');
+
+    // Construire une base strictement v1.0 (sans les colonnes 002_v1_1_planning)
+    const legacyDb = new Database(dbPath);
+    legacyDb.exec(`
+      CREATE TABLE schema_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+      CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      INSERT INTO sync_meta (key, value) VALUES ('server_seq', 1);
+      INSERT INTO schema_migrations (id, applied_at) VALUES ('001_initial', '2026-12-27T00:00:00.000Z');
+      CREATE TABLE trips (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, title TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL, notes TEXT);
+      CREATE TABLE accommodations (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT, lat REAL, lng REAL, maps_url TEXT, check_in_date TEXT NOT NULL, check_in_time TEXT, check_out_date TEXT NOT NULL, check_out_time TEXT, booking_ref TEXT, provider TEXT, phone TEXT, notes TEXT, sort_order INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE accommodation_legs (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, from_accommodation_id TEXT NOT NULL, to_accommodation_id TEXT NOT NULL, travel_date TEXT NOT NULL, transport_mode TEXT NOT NULL, distance_km REAL, duration_minutes INTEGER, maps_directions_url TEXT, notes TEXT);
+      CREATE TABLE bookings (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, provider TEXT, booking_ref TEXT, start_local_datetime TEXT NOT NULL, start_timezone TEXT, end_local_datetime TEXT, end_timezone TEXT, departure_location TEXT, arrival_location TEXT, address TEXT, lat REAL, lng REAL, maps_url TEXT, notes TEXT);
+      CREATE TABLE places_activities (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, day_date TEXT, start_local_time TEXT, title TEXT NOT NULL, category TEXT NOT NULL, description TEXT, address TEXT, lat REAL, lng REAL, maps_url TEXT, status TEXT NOT NULL, notes TEXT);
+      CREATE TABLE budget_items (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, category TEXT NOT NULL, label TEXT NOT NULL, planned_eur_cents INTEGER NOT NULL DEFAULT 0, actual_eur_cents INTEGER NOT NULL DEFAULT 0, expense_date TEXT, linked_entity_type TEXT, linked_entity_id TEXT, notes TEXT);
+      CREATE TABLE attachments (id TEXT PRIMARY KEY, trip_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, filename TEXT NOT NULL, mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, storage_path TEXT NOT NULL, server_seq INTEGER NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
+      INSERT INTO trips VALUES ('${TRIP_ID}', 1, 1, '2026-12-27T10:00:00.000Z', 'PC', NULL, 'Voyage Legacy', '2026-07-10', '2026-07-12', NULL);
+    `);
+    legacyDb.close();
+
+    // Ouvrir via openDatabase -> doit sauvegarder puis migrer en 002_v1_1_planning
+    const migrated = openDatabase(dbPath, dir);
+    dbs.push(migrated);
+
+    const backups = fs.readdirSync(path.join(dir, 'backups'));
+    expect(backups.some((f) => f.startsWith('pre-migration-002_v1_1_planning-'))).toBe(true);
+
+    const initialChanges = getChangesSince(migrated, 0);
+    expect(initialChanges.changes.trips[0]?.day_cities).toEqual({});
+
+    // Mettre à jour day_cities puis vérifier l'export ZIP
+    pushMutations(migrated, [
+      {
+        entity_type: 'trips',
+        entity_id: TRIP_ID,
+        base_version: 1,
+        device_label: 'PC',
+        payload: { day_cities: { '2026-07-10': 'Lyon' } },
+      },
+    ]);
+
+    const { archive } = createTripExportArchive(migrated, dir, TRIP_ID);
+    const chunks: Buffer[] = [];
+    for await (const chunk of archive) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    }
+    const zipBuffer = Buffer.concat(chunks);
+    expect(zipBuffer.subarray(0, 2).toString('utf8')).toBe('PK');
   });
 });

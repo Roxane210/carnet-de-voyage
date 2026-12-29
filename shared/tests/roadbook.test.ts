@@ -210,6 +210,19 @@ describe('computeTripTotals', () => {
     });
     expect(totals.byCategory.food.deltaEurCents).toBe(-1500);
     expect(totals.byCategory.other.actualEurCents).toBe(0);
+
+    // Exclusion des trajets et budgets liés à des hébergements/réservations annulés
+    const acc1Cancelled = makeAccommodation(ACC_1_ID, 'Milan', '2026-07-10', '2026-07-12', 0, {
+      status: 'cancelled',
+    });
+    const acc2Active = makeAccommodation(ACC_2_ID, 'Côme', '2026-07-12', '2026-07-14', 1);
+    const filteredTotals = computeTripTotals(legs, budgetItems, {
+      accommodations: [acc1Cancelled, acc2Active],
+    });
+    expect(filteredTotals.totalDistanceKm).toBe(0);
+    expect(filteredTotals.totalDurationMinutes).toBe(0);
+    expect(filteredTotals.actualEurCents).toBe(6500);
+    expect(filteredTotals.byCategory.accommodation.actualEurCents).toBe(0);
   });
 });
 
@@ -401,5 +414,51 @@ describe('groupRoadbookByDay', () => {
       'booking_end',
     ]);
     expect(grouped.days[3]?.entries.map((e) => e.kind)).toEqual(['accommodation_checkout']);
+  });
+
+  it('borne les plages de dates extrêmes, ignore un check_out < check_in et trie les places par sort_order', () => {
+    const trip: Trip = {
+      ...BASE_META,
+      id: TRIP_ID,
+      title: 'Test bornes',
+      start_date: '2026-07-10',
+      end_date: '2035-07-10',
+      notes: null,
+      day_cities: {},
+    };
+    const invertedAcc = makeAccommodation(ACC_1_ID, 'Inversé', '2026-07-12', '2026-07-10', 0, {
+      city: null,
+    });
+    const p1: PlaceActivity = {
+      ...BASE_META,
+      id: '66666666-6666-4666-8666-666666666671',
+      trip_id: TRIP_ID,
+      day_date: '2026-07-10',
+      start_local_time: null,
+      title: 'Second',
+      category: 'sight',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'planned',
+      sort_order: 2,
+      notes: null,
+    };
+    const p2: PlaceActivity = {
+      ...p1,
+      id: '66666666-6666-4666-8666-666666666672',
+      title: 'Premier',
+      sort_order: 1,
+    };
+
+    const grouped = groupRoadbookByDay(trip, [invertedAcc], [], [], [p1, p2]);
+    expect(grouped.days.length).toBeLessThanOrEqual(367);
+    const day0Places = grouped.days[0]?.entries.filter((e) => e.kind === 'place');
+    expect(day0Places?.map((e) => e.place.title)).toEqual(['Premier', 'Second']);
+    expect(grouped.days[0]?.city).toBeNull();
+    // Pas de checkout émis le 2026-07-10 car check_out < check_in
+    expect(grouped.days[0]?.entries.some((e) => e.kind === 'accommodation_checkout')).toBe(false);
   });
 });

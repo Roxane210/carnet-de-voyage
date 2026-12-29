@@ -183,15 +183,49 @@ export function deriveAccommodationPairs(
   return pairs;
 }
 
+export interface ComputeTripTotalsOptions {
+  accommodations?: readonly Accommodation[];
+  bookings?: readonly Booking[];
+}
+
 export function computeTripTotals(
   legs: readonly AccommodationLeg[],
   budgetItems: readonly BudgetItem[],
+  options?: ComputeTripTotalsOptions,
 ): TripTotals {
+  let activeAccommodationIds: Set<string> | null = null;
+  const cancelledEntityIds = new Set<string>();
+
+  if (options?.accommodations) {
+    activeAccommodationIds = new Set<string>();
+    for (const acc of options.accommodations) {
+      if (acc.deleted_at === null && acc.status !== 'cancelled') {
+        activeAccommodationIds.add(acc.id);
+      } else {
+        cancelledEntityIds.add(acc.id);
+      }
+    }
+  }
+  if (options?.bookings) {
+    for (const bk of options.bookings) {
+      if (bk.deleted_at !== null || bk.status === 'cancelled') {
+        cancelledEntityIds.add(bk.id);
+      }
+    }
+  }
+
   let rawDistanceKm = 0;
   let totalDurationMinutes = 0;
 
   for (const leg of legs) {
     if (leg.deleted_at !== null) {
+      continue;
+    }
+    if (
+      activeAccommodationIds &&
+      (!activeAccommodationIds.has(leg.from_accommodation_id) ||
+        !activeAccommodationIds.has(leg.to_accommodation_id))
+    ) {
       continue;
     }
     rawDistanceKm += leg.distance_km ?? 0;
@@ -212,6 +246,9 @@ export function computeTripTotals(
 
   for (const item of budgetItems) {
     if (item.deleted_at !== null) {
+      continue;
+    }
+    if (item.linked_entity_id && cancelledEntityIds.has(item.linked_entity_id)) {
       continue;
     }
     plannedEurCents += item.planned_eur_cents;
@@ -322,11 +359,13 @@ export function groupRoadbookByDay(
     return list;
   };
 
-  // Remplir l'intervalle principal du voyage
+  // Remplir l'intervalle principal du voyage (borné à 366 jours pour éviter tout gel sur faute de frappe)
+  const MAX_SPAN_DAYS = 366;
   const startMs = parseLocalDateUtcMs(trip.start_date);
   const endMs = parseLocalDateUtcMs(trip.end_date);
   if (startMs <= endMs) {
-    for (let cur = startMs; cur <= endMs; cur += MS_PER_DAY) {
+    const clampedEndMs = Math.min(endMs, startMs + MAX_SPAN_DAYS * MS_PER_DAY);
+    for (let cur = startMs; cur <= clampedEndMs; cur += MS_PER_DAY) {
       ensureDate(formatUtcMsToLocalDate(cur));
     }
   }
@@ -335,7 +374,8 @@ export function groupRoadbookByDay(
     (acc) => acc.deleted_at === null && acc.status !== 'cancelled',
   );
   for (const acc of activeAccommodations) {
-    const nightsCount = Math.max(0, diffLocalDatesDays(acc.check_in_date, acc.check_out_date));
+    const rawNights = diffLocalDatesDays(acc.check_in_date, acc.check_out_date);
+    const nightsCount = Math.min(MAX_SPAN_DAYS, Math.max(0, rawNights));
     ensureDate(acc.check_in_date).push({
       kind: 'accommodation_checkin',
       time: acc.check_in_time,
@@ -356,7 +396,7 @@ export function groupRoadbookByDay(
       }
     }
 
-    if (acc.check_out_date !== acc.check_in_date) {
+    if (acc.check_out_date > acc.check_in_date) {
       ensureDate(acc.check_out_date).push({
         kind: 'accommodation_checkout',
         time: acc.check_out_time,
@@ -385,7 +425,7 @@ export function groupRoadbookByDay(
     const endTime = booking.end_local_datetime ? booking.end_local_datetime.slice(11, 16) : null;
 
     if (endDate && endDate > startDate) {
-      const spanDays = diffLocalDatesDays(startDate, endDate);
+      const spanDays = Math.min(MAX_SPAN_DAYS, diffLocalDatesDays(startDate, endDate));
       const totalDays = spanDays + 1;
       ensureDate(startDate).push({
         kind: 'booking_start',

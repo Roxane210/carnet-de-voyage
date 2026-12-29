@@ -11,7 +11,7 @@ import {
   type Trip,
 } from '@carnet-de-route/shared';
 import archiver from 'archiver';
-import type { SqliteDb } from '../db/database.js';
+import { deserializeTripRow, type SqliteDb } from '../db/database.js';
 import { AttachmentError } from './attachment-service.js';
 
 export interface TripExportResult {
@@ -28,13 +28,14 @@ export function createTripExportArchive(
     throw new AttachmentError(400, 'Identifiant voyage UUID invalide');
   }
 
-  const trip = db
+  const rawTrip = db
     .prepare('SELECT * FROM trips WHERE id = ? AND deleted_at IS NULL')
-    .get(tripId) as Trip | undefined;
+    .get(tripId) as Record<string, unknown> | undefined;
 
-  if (!trip) {
+  if (!rawTrip) {
     throw new AttachmentError(404, 'Voyage introuvable');
   }
+  const trip = deserializeTripRow(rawTrip) as unknown as Trip;
 
   const accommodations = db
     .prepare('SELECT * FROM accommodations WHERE trip_id = ? AND deleted_at IS NULL')

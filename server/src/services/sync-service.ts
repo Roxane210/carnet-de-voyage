@@ -14,7 +14,12 @@ import {
   type SyncPushResponse,
   type Trip,
 } from '@carnet-de-route/shared';
-import { getCurrentServerSeq, nextServerSeq, type SqliteDb } from '../db/database.js';
+import {
+  deserializeTripRow,
+  getCurrentServerSeq,
+  nextServerSeq,
+  type SqliteDb,
+} from '../db/database.js';
 
 export class SyncValidationError extends Error {
   readonly statusCode = 400;
@@ -183,18 +188,7 @@ function deserializeRowFromSqlite(
   row: Record<string, unknown>,
 ): Record<string, unknown> {
   if (table === 'trips') {
-    let dayCities: Record<string, string> = {};
-    if (typeof row.day_cities === 'string') {
-      try {
-        const parsed = JSON.parse(row.day_cities) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          dayCities = parsed as Record<string, string>;
-        }
-      } catch {
-        dayCities = {};
-      }
-    }
-    return { ...row, day_cities: dayCities };
+    return deserializeTripRow(row);
   }
   return row;
 }
