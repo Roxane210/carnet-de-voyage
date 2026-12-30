@@ -91,7 +91,7 @@ export function parseOptionalEurInput(raw: string): ParsedEurInput {
       error: 'Le montant saisi dépasse le plafond autorisé.',
     };
   }
-  return { valid: true, cents: Math.round(num * 100) };
+  return { valid: true, cents: Math.round(num * 100) || 0 };
 }
 
 export interface SaveLinkedBudgetCostParams {

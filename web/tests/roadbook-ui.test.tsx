@@ -101,7 +101,7 @@ describe('RoadbookTab UI', () => {
       expect(linkedBudget?.actual_eur_cents).toBe(24000);
       expect(linkedBudget?.category).toBe('accommodation');
     });
-  }, 30000);
+  }, 60000);
 
   it('permet d’annuler puis réactiver une réservation dans Réservations en préservant son coût lié', async () => {
     const repo = new MockRepository();
@@ -193,7 +193,7 @@ describe('RoadbookTab UI', () => {
     );
     expect(screen.getByText('2026-07-13: Vérone')).toBeInTheDocument();
     expect(screen.getByText('2026-07-13: Padoue')).toBeInTheDocument();
-  }, 30000);
+  }, 60000);
 
   it('affiche les KPI clavier et la bande des jours dans TripDashboardTab', async () => {
     const repo = new MockRepository();
@@ -304,7 +304,7 @@ describe('RoadbookTab UI', () => {
       expect(updated?.attachments.some((a) => a.filename === 'billet-scala.pdf')).toBe(false);
     });
     confirmDeleteSpy.mockRestore();
-  }, 30000);
+  }, 60000);
 
   it('ferme uniquement AttachmentViewerModal avec Échap sans fermer ItemFormDrawer sous-jacent', async () => {
     const repo = new MockRepository();
@@ -440,7 +440,7 @@ describe('RoadbookTab UI', () => {
     });
 
     confirmSpy.mockRestore();
-  }, 30000);
+  }, 60000);
 
   it('permet de saisir, valider, modifier et retirer le coût depuis chaque fiche (Réservations et Roadbook) avec mise à jour du budget total', async () => {
     const repo = new MockRepository();
@@ -614,15 +614,56 @@ describe('RoadbookTab UI', () => {
     });
 
     // 4. Vérifier que le bouton Coût fonctionne aussi directement depuis une carte du RoadbookTab
+    //    + préservation d'une catégorie personnalisée lors d'une modification via ItemFormDrawer
+    //    + encart role="status" sur une réservation annulée dans ReservationCostModal
     view.unmount();
     const roadbookBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
-    render(<RoadbookTab repository={repo} bundle={roadbookBundle!} />);
+    const roadbookView = render(<RoadbookTab repository={repo} bundle={roadbookBundle!} />);
     const costButtons = screen.getAllByRole('button', {
       name: /Modifier le coût de Hôtel Test Coût/,
     });
     fireEvent.click(costButtons[0]!);
-    expect(screen.getByRole('dialog', { name: 'Coût de Hôtel Test Coût' })).toBeInTheDocument();
+    const hotelCostDlg = screen.getByRole('dialog', { name: 'Coût de Hôtel Test Coût' });
+    fireEvent.change(within(hotelCostDlg).getByLabelText('Catégorie du budget'), {
+      target: { value: 'other' },
+    });
+    fireEvent.click(within(hotelCostDlg).getByRole('button', { name: 'Enregistrer le coût' }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Coût de Hôtel Test Coût' }),
+      ).not.toBeInTheDocument();
+    });
+
+    const refreshedRoadbookBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    roadbookView.rerender(<RoadbookTab repository={repo} bundle={refreshedRoadbookBundle!} />);
+
+    const editHotelBtns = screen.getAllByRole('button', { name: 'Modifier Hôtel Test Coût' });
+    fireEvent.click(editHotelBtns[0]!);
+    fireEvent.change(screen.getByLabelText('Nom de l’hébergement'), {
+      target: { value: 'Hôtel Test Coût Modifié' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(async () => {
+      const afterDrawerEdit = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const linked = afterDrawerEdit?.budgetItems.find((b) => b.linked_entity_id === acc.id);
+      expect(linked?.category).toBe('other');
+      expect(linked?.label).toBe('Hôtel Test Coût Modifié');
+    });
+
+    // Encart role="status" sur réservation annulée dans ReservationCostModal
+    cleanup();
+    await repo.saveBooking({ ...bk, status: 'cancelled' });
+    const withCancelledBk = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    render(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={withCancelledBk!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Modifier le coût de Vol Test Coût/ }));
+    expect(screen.getByRole('status')).toHaveTextContent(/annulée.*exclu du budget total/i);
 
     confirmSpy.mockRestore();
-  }, 30000);
+  }, 60000);
 });

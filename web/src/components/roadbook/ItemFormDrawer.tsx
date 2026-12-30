@@ -293,7 +293,7 @@ export function ItemFormDrawer({
       entityType,
       entityId,
       existingBudgetIds: existingIds,
-      category,
+      category: primaryBudget?.category ?? category,
       label,
       plannedEurCents: plannedCents,
       actualEurCents: actualCents,

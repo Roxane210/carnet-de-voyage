@@ -144,11 +144,12 @@ export function ReservationCostModal({
 
         {info.isCancelled && (
           <div
+            role="status"
             className="card"
             style={{
               marginBottom: 12,
-              borderColor: 'var(--warn)',
-              background: 'var(--warn-soft, #fef3c7)',
+              borderColor: 'var(--warning)',
+              background: 'var(--warning-soft)',
               fontSize: '0.88rem',
             }}
           >
