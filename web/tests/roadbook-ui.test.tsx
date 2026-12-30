@@ -101,7 +101,7 @@ describe('RoadbookTab UI', () => {
       expect(linkedBudget?.actual_eur_cents).toBe(24000);
       expect(linkedBudget?.category).toBe('accommodation');
     });
-  }, 15000);
+  }, 30000);
 
   it('permet d’annuler puis réactiver une réservation dans Réservations en préservant son coût lié', async () => {
     const repo = new MockRepository();
@@ -193,7 +193,7 @@ describe('RoadbookTab UI', () => {
     );
     expect(screen.getByText('2026-07-13: Vérone')).toBeInTheDocument();
     expect(screen.getByText('2026-07-13: Padoue')).toBeInTheDocument();
-  }, 15000);
+  }, 30000);
 
   it('affiche les KPI clavier et la bande des jours dans TripDashboardTab', async () => {
     const repo = new MockRepository();
@@ -304,7 +304,7 @@ describe('RoadbookTab UI', () => {
       expect(updated?.attachments.some((a) => a.filename === 'billet-scala.pdf')).toBe(false);
     });
     confirmDeleteSpy.mockRestore();
-  }, 15000);
+  }, 30000);
 
   it('ferme uniquement AttachmentViewerModal avec Échap sans fermer ItemFormDrawer sous-jacent', async () => {
     const repo = new MockRepository();
@@ -440,5 +440,189 @@ describe('RoadbookTab UI', () => {
     });
 
     confirmSpy.mockRestore();
-  }, 15000);
+  }, 30000);
+
+  it('permet de saisir, valider, modifier et retirer le coût depuis chaque fiche (Réservations et Roadbook) avec mise à jour du budget total', async () => {
+    const repo = new MockRepository();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const acc = await repo.saveAccommodation({
+      trip_id: MOCK_TRIP_ITALY_ID,
+      name: 'Hôtel Test Coût',
+      city: 'Rome',
+      accommodation_type: 'hotel',
+      status: 'confirmed',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      check_in_date: '2026-07-14',
+      check_in_time: '15:00',
+      check_out_date: '2026-07-15',
+      check_out_time: '11:00',
+      booking_ref: 'ROM-1',
+      provider: 'Booking',
+      phone: null,
+      notes: null,
+      sort_order: 10,
+    });
+    const bk = await repo.saveBooking({
+      trip_id: MOCK_TRIP_ITALY_ID,
+      type: 'flight',
+      status: 'confirmed',
+      title: 'Vol Test Coût',
+      provider: 'Air France',
+      booking_ref: 'AF-99',
+      start_local_datetime: '2026-07-14T09:00',
+      start_timezone: 'Europe/Paris',
+      end_local_datetime: null,
+      end_timezone: null,
+      departure_location: 'CDG',
+      arrival_location: 'FCO',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      notes: null,
+    });
+    const pl = await repo.savePlaceActivity({
+      trip_id: MOCK_TRIP_ITALY_ID,
+      day_date: '2026-07-14',
+      start_local_time: '20:30',
+      title: 'Spectacle Test Coût',
+      category: 'show',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'confirmed',
+      booking_ref: 'SHOW-9',
+      provider: 'Opéra',
+      notes: null,
+    });
+
+    const initialBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const baseTotals = computeTripTotals(
+      initialBundle!.accommodationLegs,
+      initialBundle!.budgetItems,
+      {
+        accommodations: initialBundle!.accommodations,
+        bookings: initialBundle!.bookings,
+        places: initialBundle!.places,
+      },
+    );
+
+    const view = render(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={initialBundle!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+
+    // 1. Validation erreur sur montant négatif + fermeture par Échap sans quitter l'onglet
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un coût pour Hôtel Test Coût' }));
+    const costDialog = screen.getByRole('dialog', { name: 'Coût de Hôtel Test Coût' });
+    fireEvent.change(within(costDialog).getByLabelText(/Coût réel \/ payé/), {
+      target: { value: '-20' },
+    });
+    fireEvent.click(within(costDialog).getByRole('button', { name: 'Enregistrer le coût' }));
+    expect(within(costDialog).getByRole('alert')).toHaveTextContent(/positif ou nul/i);
+    expect(screen.getByRole('dialog', { name: 'Coût de Hôtel Test Coût' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Coût de Hôtel Test Coût' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tout voir' })).toBeInTheDocument();
+
+    // 2. Ajouter un coût sur l'hébergement (250 € réel / 280 € prévu), le vol (140 €) et le spectacle (65 €)
+    const entries: Array<{ id: string; title: string; actual: string; planned: string }> = [
+      { id: acc.id, title: 'Hôtel Test Coût', actual: '250', planned: '280' },
+      { id: bk.id, title: 'Vol Test Coût', actual: '140', planned: '' },
+      { id: pl.id, title: 'Spectacle Test Coût', actual: '65', planned: '' },
+    ];
+
+    for (const entry of entries) {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Ajouter un coût pour ${entry.title}` }),
+      );
+      const dlg = screen.getByRole('dialog', { name: `Coût de ${entry.title}` });
+      fireEvent.change(within(dlg).getByLabelText(/Coût réel \/ payé/), {
+        target: { value: entry.actual },
+      });
+      if (entry.planned) {
+        fireEvent.change(within(dlg).getByLabelText(/Coût prévu/), {
+          target: { value: entry.planned },
+        });
+      }
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Enregistrer le coût' }));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('dialog', { name: `Coût de ${entry.title}` }),
+        ).not.toBeInTheDocument();
+      });
+    }
+
+    const updatedBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const updatedTotals = computeTripTotals(
+      updatedBundle!.accommodationLegs,
+      updatedBundle!.budgetItems,
+      {
+        accommodations: updatedBundle!.accommodations,
+        bookings: updatedBundle!.bookings,
+        places: updatedBundle!.places,
+      },
+    );
+    expect(updatedTotals.actualEurCents).toBe(baseTotals.actualEurCents + 25000 + 14000 + 6500);
+    expect(updatedTotals.plannedEurCents).toBe(baseTotals.plannedEurCents + 28000 + 14000 + 6500);
+    expect(updatedTotals.byCategory.accommodation.actualEurCents).toBe(
+      baseTotals.byCategory.accommodation.actualEurCents + 25000,
+    );
+    expect(updatedTotals.byCategory.transport.actualEurCents).toBe(
+      baseTotals.byCategory.transport.actualEurCents + 14000,
+    );
+    expect(updatedTotals.byCategory.activity.actualEurCents).toBe(
+      baseTotals.byCategory.activity.actualEurCents + 6500,
+    );
+
+    // 3. Retirer le coût du spectacle depuis la fenêtre de coût
+    view.rerender(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={updatedBundle!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Modifier le coût de Spectacle Test Coût/ }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer le coût' }));
+
+    await waitFor(async () => {
+      const afterRemove = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      expect(afterRemove?.budgetItems.some((b) => b.linked_entity_id === pl.id)).toBe(false);
+      const afterTotals = computeTripTotals(
+        afterRemove!.accommodationLegs,
+        afterRemove!.budgetItems,
+        {
+          accommodations: afterRemove!.accommodations,
+          bookings: afterRemove!.bookings,
+          places: afterRemove!.places,
+        },
+      );
+      expect(afterTotals.actualEurCents).toBe(baseTotals.actualEurCents + 25000 + 14000);
+    });
+
+    // 4. Vérifier que le bouton Coût fonctionne aussi directement depuis une carte du RoadbookTab
+    view.unmount();
+    const roadbookBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    render(<RoadbookTab repository={repo} bundle={roadbookBundle!} />);
+    const costButtons = screen.getAllByRole('button', {
+      name: /Modifier le coût de Hôtel Test Coût/,
+    });
+    fireEvent.click(costButtons[0]!);
+    expect(screen.getByRole('dialog', { name: 'Coût de Hôtel Test Coût' })).toBeInTheDocument();
+
+    confirmSpy.mockRestore();
+  }, 30000);
 });

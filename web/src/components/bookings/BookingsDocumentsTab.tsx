@@ -13,6 +13,7 @@ import {
   Ban,
   Check,
   Copy,
+  Euro,
   FileText,
   MapPin,
   Pencil,
@@ -27,8 +28,10 @@ import {
   PLACE_CATEGORY_LABELS,
   formatEur,
 } from '../../utils/format.js';
+import { describeCostTarget, type CostEntityTarget } from '../../utils/linked-budget.js';
 import { ItemFormDrawer, type DrawerTarget } from '../roadbook/ItemFormDrawer.js';
 import { AttachmentUploadButton } from './AttachmentUploadButton.js';
+import { ReservationCostModal } from './ReservationCostModal.js';
 
 interface BookingsDocumentsTabProps {
   repository: DataRepository;
@@ -79,6 +82,7 @@ export function BookingsDocumentsTab({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
+  const [costTarget, setCostTarget] = useState<CostEntityTarget | null>(null);
 
   const attachmentsByEntity = useMemo(() => {
     const map = new Map<string, Attachment[]>();
@@ -103,6 +107,29 @@ export function BookingsDocumentsTab({
   }, [bundle.budgetItems]);
 
   const findLinkedBudget = (entityId: string) => budgetsByEntity.get(entityId)?.[0] ?? null;
+
+  const renderCostButton = (costEntity: CostEntityTarget) => {
+    const info = describeCostTarget(costEntity);
+    const linkedBudget = findLinkedBudget(info.entityId);
+    const amountCents = linkedBudget
+      ? linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents
+      : 0;
+    return (
+      <button
+        type="button"
+        className="btn btn--sm"
+        aria-label={
+          amountCents > 0
+            ? `Modifier le coût de ${info.title} (${formatEur(amountCents)})`
+            : `Ajouter un coût pour ${info.title}`
+        }
+        onClick={() => setCostTarget(costEntity)}
+      >
+        <Euro size={14} />
+        {amountCents > 0 ? formatEur(amountCents) : '+ Coût (€)'}
+      </button>
+    );
+  };
 
   const handleCopyRef = async (id: string, refText: string) => {
     try {
@@ -440,6 +467,7 @@ export function BookingsDocumentsTab({
                       <span style={{ fontFamily: 'var(--font-mono)' }}>{acc.booking_ref}</span>
                     </button>
                   )}
+                  {renderCostButton({ entityType: 'accommodations', item: acc })}
                   <button
                     type="button"
                     className="btn btn--sm"
@@ -542,6 +570,7 @@ export function BookingsDocumentsTab({
                       <span style={{ fontFamily: 'var(--font-mono)' }}>{bk.booking_ref}</span>
                     </button>
                   )}
+                  {renderCostButton({ entityType: 'bookings', item: bk })}
                   <button
                     type="button"
                     className="btn btn--sm"
@@ -641,6 +670,7 @@ export function BookingsDocumentsTab({
                       <span style={{ fontFamily: 'var(--font-mono)' }}>{pl.booking_ref}</span>
                     </button>
                   )}
+                  {renderCostButton({ entityType: 'places_activities', item: pl })}
                   <button
                     type="button"
                     className="btn btn--sm"
@@ -699,6 +729,16 @@ export function BookingsDocumentsTab({
           attachments={activeDrawerAttachments}
           onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}
+        />
+      )}
+
+      {costTarget && (
+        <ReservationCostModal
+          repository={repository}
+          tripId={bundle.trip.id}
+          target={costTarget}
+          linkedBudgets={budgetsByEntity.get(describeCostTarget(costTarget).entityId) ?? []}
+          onClose={() => setCostTarget(null)}
         />
       )}
     </div>

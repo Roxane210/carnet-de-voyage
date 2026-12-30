@@ -4,7 +4,6 @@ import {
   type Attachment,
   type Booking,
   type BudgetItem,
-  type LinkableEntityType,
   type PlaceActivity,
 } from '@carnet-de-route/shared';
 import {
@@ -15,6 +14,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Euro,
   ExternalLink,
   FileText,
   Lightbulb,
@@ -32,7 +32,9 @@ import {
   PLACE_CATEGORY_LABELS,
   formatEur,
 } from '../../utils/format.js';
+import { describeCostTarget, type CostEntityTarget } from '../../utils/linked-budget.js';
 import { AttachmentUploadButton } from '../bookings/AttachmentUploadButton.js';
+import { ReservationCostModal } from '../bookings/ReservationCostModal.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 import { AccommodationLegCard } from './AccommodationLegCard.js';
 import { ItemFormDrawer, type DrawerTarget } from './ItemFormDrawer.js';
@@ -65,6 +67,7 @@ export function RoadbookTab({
   onOpenAttachment,
 }: RoadbookTabProps) {
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
+  const [costTarget, setCostTarget] = useState<CostEntityTarget | null>(null);
   const [dayFilter, setDayFilter] = useState<string | null>(initialDayFilter);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [mobileShowMap, setMobileShowMap] = useState(false);
@@ -213,12 +216,14 @@ export function RoadbookTab({
     });
   };
 
-  const renderAttachmentButtons = (
-    entityType: LinkableEntityType,
-    entityId: string,
-    entityLabel: string,
-  ) => {
-    const atts = attachmentsFor(entityId);
+  const renderCardQuickActions = (costEntity: CostEntityTarget) => {
+    const info = describeCostTarget(costEntity);
+    const atts = attachmentsFor(info.entityId);
+    const linkedBudget = findLinkedBudget(info.entityId);
+    const amountCents = linkedBudget
+      ? linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents
+      : 0;
+
     return (
       <div
         style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
@@ -238,13 +243,27 @@ export function RoadbookTab({
 
         <AttachmentUploadButton
           label="+ PDF / Photo"
-          ariaLabel={`Joindre PDF ou photo à ${entityLabel}`}
+          ariaLabel={`Joindre PDF ou photo à ${info.title}`}
           onValidFile={async (upload) => {
             setUploadError(null);
-            await repository.addAttachment(bundle.trip.id, entityType, entityId, upload);
+            await repository.addAttachment(bundle.trip.id, costEntity.entityType, info.entityId, upload);
           }}
           onError={(msg) => setUploadError(msg)}
         />
+
+        <button
+          type="button"
+          className="btn btn--sm"
+          aria-label={
+            amountCents > 0
+              ? `Modifier le coût de ${info.title} (${formatEur(amountCents)})`
+              : `Ajouter un coût pour ${info.title}`
+          }
+          onClick={() => setCostTarget(costEntity)}
+        >
+          <Euro size={13} />
+          {amountCents > 0 ? `Coût : ${formatEur(amountCents)}` : '+ Coût (€)'}
+        </button>
       </div>
     );
   };
@@ -584,7 +603,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
-                            {renderAttachmentButtons('accommodations', acc.id, acc.name)}
+                            {renderCardQuickActions({ entityType: 'accommodations', item: acc })}
                           </article>
                         );
                       }
@@ -627,7 +646,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
-                            {renderAttachmentButtons('bookings', bk.id, bk.title)}
+                            {renderCardQuickActions({ entityType: 'bookings', item: bk })}
                           </article>
                         );
                       }
@@ -718,7 +737,7 @@ export function RoadbookTab({
                                 {bk.notes}
                               </p>
                             )}
-                            {renderAttachmentButtons('bookings', bk.id, bk.title)}
+                            {renderCardQuickActions({ entityType: 'bookings', item: bk })}
                           </article>
                         );
                       }
@@ -807,7 +826,7 @@ export function RoadbookTab({
                                 Google Maps
                               </a>
                             </div>
-                            {renderAttachmentButtons('accommodations', acc.id, acc.name)}
+                            {renderCardQuickActions({ entityType: 'accommodations', item: acc })}
                           </article>
                         );
                       }
@@ -944,7 +963,7 @@ export function RoadbookTab({
                               ))}
                             </select>
                           </div>
-                          {renderAttachmentButtons('places_activities', pl.id, pl.title)}
+                          {renderCardQuickActions({ entityType: 'places_activities', item: pl })}
                         </article>
                       );
                     })
@@ -983,6 +1002,16 @@ export function RoadbookTab({
           attachments={drawerTarget.item ? attachmentsFor(drawerTarget.item.id) : []}
           onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}
+        />
+      )}
+
+      {costTarget && (
+        <ReservationCostModal
+          repository={repository}
+          tripId={bundle.trip.id}
+          target={costTarget}
+          linkedBudgets={budgetsByEntity.get(describeCostTarget(costTarget).entityId) ?? []}
+          onClose={() => setCostTarget(null)}
         />
       )}
     </div>
