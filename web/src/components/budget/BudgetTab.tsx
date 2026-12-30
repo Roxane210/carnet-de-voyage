@@ -6,30 +6,15 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import {
+  BUDGET_CATEGORY_LABELS as CATEGORY_LABELS,
+  formatEur,
+  parseEurToCents,
+} from '../../utils/format.js';
 
 interface BudgetTabProps {
   repository: DataRepository;
   bundle: TripBundle;
-}
-
-const CATEGORY_LABELS: Record<BudgetCategory, string> = {
-  accommodation: 'Hébergement',
-  transport: 'Transports (vols/trains)',
-  rental: 'Locations',
-  food: 'Repas & courses',
-  activity: 'Activités & visites',
-  other: 'Divers',
-};
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-}
-
-function parseEurToCents(raw: string): number {
-  const cleaned = raw.trim().replace(',', '.');
-  if (!cleaned) return 0;
-  const num = Number(cleaned);
-  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
 }
 
 export function BudgetTab({ repository, bundle }: BudgetTabProps) {

@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { TripBundle } from '../../data/repository.js';
+import { formatDuration, formatEur } from '../../utils/format.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 
 interface TripDashboardTabProps {
@@ -39,16 +40,6 @@ const CATEGORY_COLORS: Record<BudgetCategory, string> = {
   activity: '#2563eb',
   other: '#63707c',
 };
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-}
-
-function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
-}
 
 export function TripDashboardTab({
   bundle,

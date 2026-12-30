@@ -15,6 +15,7 @@ import { TripDashboardTab } from '../components/dashboard/TripDashboardTab.js';
 import { MapAndPoiTab } from '../components/map/MapAndPoiTab.js';
 import { RoadbookTab } from '../components/roadbook/RoadbookTab.js';
 import type { DataRepository, TripBundle } from '../data/repository.js';
+import { formatDuration, formatEur } from '../utils/format.js';
 
 export type TripTabId = 'roadbook' | 'dashboard' | 'bookings' | 'map' | 'budget';
 
@@ -22,16 +23,6 @@ interface TripLayoutPageProps {
   repository: DataRepository;
   tripId: string;
   onBack: () => void;
-}
-
-function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
-}
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 }
 
 export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPageProps) {

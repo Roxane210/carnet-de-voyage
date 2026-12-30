@@ -2,14 +2,24 @@ import '@testing-library/jest-dom/vitest';
 import { computeTripTotals } from '@carnet-de-route/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('pdfjs-dist', () => ({
+  GlobalWorkerOptions: { workerSrc: '' },
+  getDocument: vi.fn(),
+}));
 import { ConflictResolverModal } from '../src/components/ConflictResolverModal.js';
+import { AttachmentViewerModal } from '../src/components/bookings/AttachmentViewerModal.js';
 import { BookingsDocumentsTab } from '../src/components/bookings/BookingsDocumentsTab.js';
 import { TripDashboardTab } from '../src/components/dashboard/TripDashboardTab.js';
+import { ItemFormDrawer } from '../src/components/roadbook/ItemFormDrawer.js';
 import { RoadbookTab } from '../src/components/roadbook/RoadbookTab.js';
 import { MockRepository } from '../src/data/mock-repository.js';
 import { MOCK_TRIP_ITALY_ID } from '../src/data/mock-seed.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('RoadbookTab UI', () => {
   it('affiche les heures locales murales sans décalage UTC et les segments entre hébergements', async () => {
@@ -216,6 +226,7 @@ describe('RoadbookTab UI', () => {
     // 1. Créer un spectacle avec numéro de réservation, coût et PDF joint dès la création
     fireEvent.click(screen.getByRole('button', { name: 'Spectacle / Visite' }));
     fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Opéra La Scala' } });
+    fireEvent.change(screen.getByLabelText('Statut'), { target: { value: 'confirmed' } });
     fireEvent.change(screen.getByLabelText('Numéro de réservation / Billet'), {
       target: { value: 'SCALA-2026' },
     });
@@ -253,7 +264,16 @@ describe('RoadbookTab UI', () => {
     rerender(<RoadbookTab repository={repo} bundle={bundleAfterShow!} />);
     const hotelHeading = screen.getAllByText('Hôtel Brera Milano')[0]!;
     const hotelCard = hotelHeading.closest('article')!;
+    expect(
+      within(hotelCard).getByRole('button', { name: /Joindre PDF ou photo à Hôtel Brera Milano/ }),
+    ).toBeInTheDocument();
     const cardFileInput = hotelCard.querySelector('input[type="file"]') as HTMLInputElement;
+
+    // 2a. Un fichier vide (0 octet) doit être rejeté avec un message role="alert"
+    const emptyPdf = new File([], 'vide.pdf', { type: 'application/pdf' });
+    fireEvent.change(cardFileInput, { target: { files: [emptyPdf] } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/vide \(0 octet\)/i);
+
     const hotelPdf = new File(['%PDF-1.4\n'], 'voucher-hotel.pdf', { type: 'application/pdf' });
     fireEvent.change(cardFileInput, { target: { files: [hotelPdf] } });
 
@@ -261,7 +281,72 @@ describe('RoadbookTab UI', () => {
       const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
       expect(updated?.attachments.some((a) => a.filename === 'voucher-hotel.pdf')).toBe(true);
     });
+
+    // 3. Déplacer un spectacle confirmé vers un autre jour doit conserver le statut « confirmed »
+    const bundleWithShow = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    rerender(<RoadbookTab repository={repo} bundle={bundleWithShow!} />);
+    const moveSelect = screen.getByLabelText('Déplacer Opéra La Scala vers un autre jour');
+    fireEvent.change(moveSelect, { target: { value: '2026-07-11' } });
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const moved = updated?.places.find((p) => p.title === 'Opéra La Scala');
+      expect(moved?.day_date).toBe('2026-07-11');
+      expect(moved?.status).toBe('confirmed');
+    });
+
+    // 4. Supprimer le spectacle depuis le tiroir doit aussi nettoyer ses pièces jointes
+    const confirmDeleteSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier Opéra La Scala' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      expect(updated?.places.some((p) => p.title === 'Opéra La Scala')).toBe(false);
+      expect(updated?.attachments.some((a) => a.filename === 'billet-scala.pdf')).toBe(false);
+    });
+    confirmDeleteSpy.mockRestore();
   }, 15000);
+
+  it('ferme uniquement AttachmentViewerModal avec Échap sans fermer ItemFormDrawer sous-jacent', async () => {
+    const repo = new MockRepository();
+    vi.spyOn(repo, 'getAttachmentBlob').mockResolvedValue(null);
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const place = bundle!.places[0]!;
+    const att = {
+      id: 'att-esc-test',
+      trip_id: MOCK_TRIP_ITALY_ID,
+      entity_type: 'places_activities' as const,
+      entity_id: place.id,
+      filename: 'billet.pdf',
+      mime_type: 'application/pdf' as const,
+      size_bytes: 1200,
+      storage_path: 'attachments/billet.pdf',
+      sha256: 'deadbeef',
+      server_seq: 1,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      deleted_at: null,
+      sync_status: 'synced' as const,
+    };
+
+    const onCloseDrawer = vi.fn();
+    const onCloseViewer = vi.fn();
+    render(
+      <>
+        <ItemFormDrawer
+          repository={repo}
+          tripId={MOCK_TRIP_ITALY_ID}
+          target={{ kind: 'place', item: place, defaultDate: place.day_date }}
+          attachments={[att]}
+          onClose={onCloseDrawer}
+        />
+        <AttachmentViewerModal repository={repo} attachment={att} onClose={onCloseViewer} />
+      </>,
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseViewer).toHaveBeenCalledTimes(1);
+    expect(onCloseDrawer).not.toHaveBeenCalled();
+  });
 
   it('permet de filtrer Spectacles / Visites dans Réservations, modifier un spectacle et l’annuler en excluant son coût', async () => {
     const repo = new MockRepository();
