@@ -30,6 +30,17 @@ export function AttachmentViewerModal({
   const [scale, setScale] = useState(1.25);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [onClose]);
+
+  useEffect(() => {
     let cancelled = false;
     let createdUrl: string | null = null;
 
@@ -210,6 +221,7 @@ export function AttachmentViewerModal({
                 <button
                   type="button"
                   className="btn btn--sm"
+                  aria-label="Zoom arrière"
                   onClick={() => setScale((s) => Math.max(0.75, Math.round((s - 0.25) * 100) / 100))}
                 >
                   <ZoomOut size={15} />
@@ -218,6 +230,7 @@ export function AttachmentViewerModal({
                 <button
                   type="button"
                   className="btn btn--sm"
+                  aria-label="Zoom avant"
                   onClick={() => setScale((s) => Math.min(2.5, Math.round((s + 0.25) * 100) / 100))}
                 >
                   <ZoomIn size={15} />

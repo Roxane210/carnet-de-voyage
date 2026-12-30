@@ -1,15 +1,11 @@
 import {
-  ALLOWED_ATTACHMENT_MIMES,
-  MAX_ATTACHMENT_BYTES,
   diffLocalDatesDays,
   type Accommodation,
-  type AccommodationType,
   type Attachment,
-  type AttachmentMimeType,
   type Booking,
+  type BudgetItem,
   type LinkableEntityType,
   type PlaceActivity,
-  type PlaceCategory,
   type PlaceStatus,
   type ReservationStatus,
 } from '@carnet-de-route/shared';
@@ -19,15 +15,20 @@ import {
   Copy,
   FileText,
   MapPin,
-  Paperclip,
   Pencil,
   Plus,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useMemo, useState } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import {
+  ACC_TYPE_SHORT_LABELS,
+  PLACE_CATEGORY_LABELS,
+  formatEur,
+} from '../../utils/format.js';
 import { ItemFormDrawer, type DrawerTarget } from '../roadbook/ItemFormDrawer.js';
+import { AttachmentUploadButton } from './AttachmentUploadButton.js';
 
 interface BookingsDocumentsTabProps {
   repository: DataRepository;
@@ -43,27 +44,6 @@ type FilterKind =
   | 'rental'
   | 'shows_visits'
   | 'cancelled';
-
-const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
-  hotel: 'Hôtel',
-  airbnb: 'Airbnb',
-  family: 'Famille',
-  camping: 'Camping',
-  other: 'Hébergement',
-};
-
-const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
-  show: 'Spectacle / Concert',
-  sight: 'Monument / Visite',
-  restaurant: 'Restaurant / Café',
-  activity: 'Activité',
-  note: 'Note libre',
-  other: 'Autre',
-};
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-}
 
 function statusBadge(status: ReservationStatus) {
   if (status === 'cancelled') {
@@ -100,9 +80,29 @@ export function BookingsDocumentsTab({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
 
-  const findLinkedBudget = (entityId: string) =>
-    bundle.budgetItems.find((b) => b.linked_entity_id === entityId && b.deleted_at === null) ??
-    null;
+  const attachmentsByEntity = useMemo(() => {
+    const map = new Map<string, Attachment[]>();
+    for (const att of bundle.attachments) {
+      if (att.deleted_at !== null) continue;
+      const list = map.get(att.entity_id);
+      if (list) list.push(att);
+      else map.set(att.entity_id, [att]);
+    }
+    return map;
+  }, [bundle.attachments]);
+
+  const budgetsByEntity = useMemo(() => {
+    const map = new Map<string, BudgetItem[]>();
+    for (const item of bundle.budgetItems) {
+      if (item.deleted_at !== null || !item.linked_entity_id) continue;
+      const list = map.get(item.linked_entity_id);
+      if (list) list.push(item);
+      else map.set(item.linked_entity_id, [item]);
+    }
+    return map;
+  }, [bundle.budgetItems]);
+
+  const findLinkedBudget = (entityId: string) => budgetsByEntity.get(entityId)?.[0] ?? null;
 
   const handleCopyRef = async (id: string, refText: string) => {
     try {
@@ -114,34 +114,6 @@ export function BookingsDocumentsTab({
     } catch {
       setCopiedId(null);
     }
-  };
-
-  const handleUpload = async (
-    entityType: LinkableEntityType,
-    entityId: string,
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
-    setUploadError(null);
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
-      setUploadError(
-        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
-      );
-      return;
-    }
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setUploadError('Le fichier dépasse la limite de 20 Mo.');
-      return;
-    }
-
-    await repository.addAttachment(bundle.trip.id, entityType, entityId, {
-      filename: file.name,
-      mimeType: file.type as AttachmentMimeType,
-      blob: file,
-    });
   };
 
   const handleToggleCancelAccommodation = async (acc: Accommodation) => {
@@ -159,9 +131,7 @@ export function BookingsDocumentsTab({
 
   const handleDeleteAccommodation = async (acc: Accommodation) => {
     if (!window.confirm(`Supprimer définitivement l'hébergement « ${acc.name} » ?`)) return;
-    const linked = bundle.budgetItems.filter(
-      (b) => b.linked_entity_id === acc.id && b.deleted_at === null,
-    );
+    const linked = budgetsByEntity.get(acc.id) ?? [];
     for (const item of linked) {
       await repository.deleteBudgetItem(item.id);
     }
@@ -183,9 +153,7 @@ export function BookingsDocumentsTab({
 
   const handleDeleteBooking = async (bk: Booking) => {
     if (!window.confirm(`Supprimer définitivement la réservation « ${bk.title} » ?`)) return;
-    const linked = bundle.budgetItems.filter(
-      (b) => b.linked_entity_id === bk.id && b.deleted_at === null,
-    );
+    const linked = budgetsByEntity.get(bk.id) ?? [];
     for (const item of linked) {
       await repository.deleteBudgetItem(item.id);
     }
@@ -207,19 +175,19 @@ export function BookingsDocumentsTab({
 
   const handleDeletePlace = async (pl: PlaceActivity) => {
     if (!window.confirm(`Supprimer définitivement « ${pl.title} » ?`)) return;
-    const linked = bundle.budgetItems.filter(
-      (b) => b.linked_entity_id === pl.id && b.deleted_at === null,
-    );
+    const linked = budgetsByEntity.get(pl.id) ?? [];
     for (const item of linked) {
       await repository.deleteBudgetItem(item.id);
     }
     await repository.deletePlaceActivity(pl.id);
   };
 
-  const renderAttachmentsBlock = (entityType: LinkableEntityType, entityId: string) => {
-    const items = bundle.attachments.filter(
-      (att) => att.entity_id === entityId && att.deleted_at === null,
-    );
+  const renderAttachmentsBlock = (
+    entityType: LinkableEntityType,
+    entityId: string,
+    entityLabel: string,
+  ) => {
+    const items = attachmentsByEntity.get(entityId) ?? [];
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
@@ -249,32 +217,35 @@ export function BookingsDocumentsTab({
             </div>
           ))}
 
-          <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
-            <Paperclip size={14} />
-            Joindre PDF / Photo
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              style={{ display: 'none' }}
-              onChange={(e) => void handleUpload(entityType, entityId, e)}
-            />
-          </label>
+          <AttachmentUploadButton
+            label="Joindre PDF / Photo"
+            ariaLabel={`Joindre PDF ou photo à ${entityLabel}`}
+            onValidFile={async (upload) => {
+              setUploadError(null);
+              await repository.addAttachment(bundle.trip.id, entityType, entityId, upload);
+            }}
+            onError={(msg) => setUploadError(msg)}
+          />
         </div>
       </div>
     );
   };
 
-  const bookablePlaces = bundle.places.filter(
-    (pl) =>
+  const bookablePlaces = bundle.places.filter((pl) => {
+    const hasMeta =
+      Boolean(pl.booking_ref) ||
+      Boolean(pl.provider) ||
+      (attachmentsByEntity.get(pl.id)?.length ?? 0) > 0 ||
+      (budgetsByEntity.get(pl.id)?.length ?? 0) > 0;
+    if (hasMeta) return true;
+    if (pl.status === 'idea') return false;
+    return (
       pl.category === 'show' ||
       pl.category === 'sight' ||
       pl.category === 'activity' ||
-      pl.category === 'restaurant' ||
-      Boolean(pl.booking_ref) ||
-      Boolean(pl.provider) ||
-      bundle.attachments.some((att) => att.entity_id === pl.id && att.deleted_at === null) ||
-      Boolean(findLinkedBudget(pl.id)),
-  );
+      pl.category === 'restaurant'
+    );
+  });
 
   const cancelledCount =
     bundle.accommodations.filter((a) => a.status === 'cancelled').length +
@@ -305,9 +276,7 @@ export function BookingsDocumentsTab({
 
   const activeLinkedBudget = drawerTarget?.item ? findLinkedBudget(drawerTarget.item.id) : null;
   const activeDrawerAttachments = drawerTarget?.item
-    ? bundle.attachments.filter(
-        (att) => att.entity_id === drawerTarget.item!.id && att.deleted_at === null,
-      )
+    ? (attachmentsByEntity.get(drawerTarget.item.id) ?? [])
     : [];
 
   return (
@@ -338,6 +307,7 @@ export function BookingsDocumentsTab({
               key={key}
               type="button"
               className={`btn btn--sm ${filter === key ? 'btn--primary' : ''}`}
+              aria-pressed={filter === key}
               onClick={() => setFilter(key)}
             >
               {label}
@@ -394,6 +364,7 @@ export function BookingsDocumentsTab({
 
       {uploadError && (
         <div
+          role="alert"
           className="card"
           style={{ marginBottom: 12, borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
         >
@@ -423,7 +394,7 @@ export function BookingsDocumentsTab({
                 <div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                     <span className="badge badge--primary">
-                      {ACC_TYPE_LABELS[acc.accommodation_type ?? 'hotel']}
+                      {ACC_TYPE_SHORT_LABELS[acc.accommodation_type ?? 'hotel']}
                     </span>
                     {statusBadge(acc.status ?? 'confirmed')}
                     {acc.city && (
@@ -502,7 +473,7 @@ export function BookingsDocumentsTab({
                   </button>
                 </div>
               </div>
-              {renderAttachmentsBlock('accommodations', acc.id)}
+              {renderAttachmentsBlock('accommodations', acc.id, acc.name)}
             </article>
           );
         })}
@@ -603,7 +574,7 @@ export function BookingsDocumentsTab({
                   </button>
                 </div>
               </div>
-              {renderAttachmentsBlock('bookings', bk.id)}
+              {renderAttachmentsBlock('bookings', bk.id, bk.title)}
             </article>
           );
         })}
@@ -702,7 +673,7 @@ export function BookingsDocumentsTab({
                   </button>
                 </div>
               </div>
-              {renderAttachmentsBlock('places_activities', pl.id)}
+              {renderAttachmentsBlock('places_activities', pl.id, pl.title)}
             </article>
           );
         })}
@@ -722,6 +693,9 @@ export function BookingsDocumentsTab({
           tripId={bundle.trip.id}
           target={drawerTarget}
           linkedBudgetItem={activeLinkedBudget}
+          linkedBudgetItems={
+            drawerTarget.item ? (budgetsByEntity.get(drawerTarget.item.id) ?? []) : []
+          }
           attachments={activeDrawerAttachments}
           onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}
