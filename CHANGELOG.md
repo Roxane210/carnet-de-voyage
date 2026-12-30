@@ -3,6 +3,12 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.2] - 2026-12-30
+
+### Ajouté & Amélioré
+- **Fenêtre dédiée de saisie du coût sur chaque fiche :** chaque fiche d'hébergement, vol, train, location, billet ou spectacle/visite (dans **Réservations** et dans le **Roadbook**) dispose d'un bouton direct `+ Coût (€)` / montant cliquable ouvrant [ReservationCostModal.tsx](./web/src/components/bookings/ReservationCostModal.tsx) pour saisir ou modifier le coût réel, le coût prévu, la catégorie et les notes, ou retirer le coût, avec prise en compte immédiate dans le Budget total du voyage.
+- **Factorisation & validation budgétaire :** extraction de la logique partagée dans [linked-budget.ts](./web/src/utils/linked-budget.ts) (réutilisée par `ReservationCostModal` et `ItemFormDrawer`) avec validation explicite des montants saisis.
+
 ## [1.2.1] - 2026-12-30
 
 ### Corrigé & Renforcé
