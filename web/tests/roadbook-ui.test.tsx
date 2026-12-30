@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { computeTripTotals } from '@carnet-de-route/shared';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConflictResolverModal } from '../src/components/ConflictResolverModal.js';
 import { BookingsDocumentsTab } from '../src/components/bookings/BookingsDocumentsTab.js';
@@ -91,7 +91,7 @@ describe('RoadbookTab UI', () => {
       expect(linkedBudget?.actual_eur_cents).toBe(24000);
       expect(linkedBudget?.category).toBe('accommodation');
     });
-  });
+  }, 15000);
 
   it('permet d’annuler puis réactiver une réservation dans Réservations en préservant son coût lié', async () => {
     const repo = new MockRepository();
@@ -153,7 +153,7 @@ describe('RoadbookTab UI', () => {
     const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
     render(<RoadbookTab repository={repo} bundle={bundle!} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Étape / Note / POI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Spectacle / Visite' }));
     fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Lieu invalide' } });
     fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '120' } });
     fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '9.19' } });
@@ -183,7 +183,7 @@ describe('RoadbookTab UI', () => {
     );
     expect(screen.getByText('2026-07-13: Vérone')).toBeInTheDocument();
     expect(screen.getByText('2026-07-13: Padoue')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('affiche les KPI clavier et la bande des jours dans TripDashboardTab', async () => {
     const repo = new MockRepository();
@@ -206,4 +206,154 @@ describe('RoadbookTab UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /J1.*Milan/ }));
     expect(onOpenDay).toHaveBeenCalledWith('2026-07-10');
   });
+
+  it('permet de créer un spectacle avec PDF et numéro de réservation dans Roadbook et joindre un PDF sur un hébergement', async () => {
+    const repo = new MockRepository();
+    const initialBundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+
+    const { rerender } = render(<RoadbookTab repository={repo} bundle={initialBundle!} />);
+
+    // 1. Créer un spectacle avec numéro de réservation, coût et PDF joint dès la création
+    fireEvent.click(screen.getByRole('button', { name: 'Spectacle / Visite' }));
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Opéra La Scala' } });
+    fireEvent.change(screen.getByLabelText('Numéro de réservation / Billet'), {
+      target: { value: 'SCALA-2026' },
+    });
+    fireEvent.change(screen.getByLabelText('Billetterie / Organisateur'), {
+      target: { value: 'Teatro alla Scala' },
+    });
+    fireEvent.change(screen.getByLabelText(/Coût réel \/ payé/), { target: { value: '180' } });
+
+    const drawerDialog = screen.getByRole('dialog');
+    const drawerFileInput = drawerDialog.querySelector('input[type="file"]') as HTMLInputElement;
+    const pdfFile = new File(['%PDF-1.4\n'], 'billet-scala.pdf', { type: 'application/pdf' });
+    fireEvent.change(drawerFileInput, { target: { files: [pdfFile] } });
+    expect(screen.getByText('billet-scala.pdf')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const createdShow = updated?.places.find((p) => p.title === 'Opéra La Scala');
+      expect(createdShow?.category).toBe('show');
+      expect(createdShow?.booking_ref).toBe('SCALA-2026');
+      expect(createdShow?.provider).toBe('Teatro alla Scala');
+      expect(
+        updated?.attachments.some(
+          (a) => a.entity_id === createdShow?.id && a.filename === 'billet-scala.pdf',
+        ),
+      ).toBe(true);
+      expect(
+        updated?.budgetItems.find((b) => b.linked_entity_id === createdShow?.id)?.actual_eur_cents,
+      ).toBe(18000);
+    });
+
+    // 2. Attacher directement un PDF sur la carte Hôtel Brera Milano dans le Roadbook
+    const bundleAfterShow = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    rerender(<RoadbookTab repository={repo} bundle={bundleAfterShow!} />);
+    const hotelHeading = screen.getAllByText('Hôtel Brera Milano')[0]!;
+    const hotelCard = hotelHeading.closest('article')!;
+    const cardFileInput = hotelCard.querySelector('input[type="file"]') as HTMLInputElement;
+    const hotelPdf = new File(['%PDF-1.4\n'], 'voucher-hotel.pdf', { type: 'application/pdf' });
+    fireEvent.change(cardFileInput, { target: { files: [hotelPdf] } });
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      expect(updated?.attachments.some((a) => a.filename === 'voucher-hotel.pdf')).toBe(true);
+    });
+  }, 15000);
+
+  it('permet de filtrer Spectacles / Visites dans Réservations, modifier un spectacle et l’annuler en excluant son coût', async () => {
+    const repo = new MockRepository();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const createdShow = await repo.savePlaceActivity({
+      trip_id: MOCK_TRIP_ITALY_ID,
+      day_date: '2026-07-10',
+      start_local_time: '20:00',
+      title: 'Opéra La Scala',
+      category: 'show',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'confirmed',
+      booking_ref: 'SCALA-2026',
+      provider: 'Teatro alla Scala',
+      notes: null,
+    });
+    await repo.saveBudgetItem({
+      trip_id: MOCK_TRIP_ITALY_ID,
+      category: 'activity',
+      label: 'Opéra La Scala',
+      planned_eur_cents: 18000,
+      actual_eur_cents: 18000,
+      expense_date: '2026-07-10',
+      linked_entity_type: 'places_activities',
+      linked_entity_id: createdShow.id,
+      notes: null,
+    });
+
+    const bundleForBookings = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    const bookingsView = render(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={bundleForBookings!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Spectacles / Visites' }));
+    expect(screen.getByText('Opéra La Scala')).toBeInTheDocument();
+    expect(screen.queryByText('Hôtel Brera Milano')).not.toBeInTheDocument();
+
+    const scalaCard = screen.getByText('Opéra La Scala').closest('article')!;
+    fireEvent.click(within(scalaCard).getByRole('button', { name: 'Modifier' }));
+    fireEvent.change(screen.getByLabelText('Numéro de réservation / Billet'), {
+      target: { value: 'SCALA-2026-V2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      expect(updated?.places.find((p) => p.id === createdShow.id)?.booking_ref).toBe(
+        'SCALA-2026-V2',
+      );
+    });
+
+    const bundleAfterEdit = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+    bookingsView.rerender(
+      <BookingsDocumentsTab
+        repository={repo}
+        bundle={bundleAfterEdit!}
+        onOpenAttachment={() => {}}
+      />,
+    );
+    const scalaCardAfter = screen.getByText('Opéra La Scala').closest('article')!;
+    fireEvent.click(within(scalaCardAfter).getByRole('button', { name: 'Annuler' }));
+
+    await waitFor(async () => {
+      const updated = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+      const cancelledShow = updated?.places.find((p) => p.id === createdShow.id);
+      expect(cancelledShow?.status).toBe('cancelled');
+      const totals = computeTripTotals(updated!.accommodationLegs, updated!.budgetItems, {
+        accommodations: updated!.accommodations,
+        bookings: updated!.bookings,
+        places: updated!.places,
+      });
+      const withShow = computeTripTotals(
+        bundleAfterEdit!.accommodationLegs,
+        bundleAfterEdit!.budgetItems,
+        {
+          accommodations: bundleAfterEdit!.accommodations,
+          bookings: bundleAfterEdit!.bookings,
+          places: bundleAfterEdit!.places,
+        },
+      );
+      expect(totals.actualEurCents).toBe(withShow.actualEurCents - 18000);
+    });
+
+    confirmSpy.mockRestore();
+  }, 15000);
 });

@@ -8,6 +8,9 @@ import {
   type AttachmentMimeType,
   type Booking,
   type LinkableEntityType,
+  type PlaceActivity,
+  type PlaceCategory,
+  type PlaceStatus,
   type ReservationStatus,
 } from '@carnet-de-route/shared';
 import {
@@ -32,7 +35,14 @@ interface BookingsDocumentsTabProps {
   onOpenAttachment: (attachment: Attachment) => void;
 }
 
-type FilterKind = 'all' | 'accommodations' | 'flight' | 'train' | 'rental' | 'ticket' | 'cancelled';
+type FilterKind =
+  | 'all'
+  | 'accommodations'
+  | 'flight'
+  | 'train'
+  | 'rental'
+  | 'shows_visits'
+  | 'cancelled';
 
 const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
   hotel: 'Hôtel',
@@ -40,6 +50,15 @@ const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
   family: 'Famille',
   camping: 'Camping',
   other: 'Hébergement',
+};
+
+const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
+  show: 'Spectacle / Concert',
+  sight: 'Monument / Visite',
+  restaurant: 'Restaurant / Café',
+  activity: 'Activité',
+  note: 'Note libre',
+  other: 'Autre',
 };
 
 function formatEur(cents: number): string {
@@ -54,6 +73,21 @@ function statusBadge(status: ReservationStatus) {
     return <span className="badge badge--warn">À confirmer</span>;
   }
   return <span className="badge badge--ok">Confirmée</span>;
+}
+
+function placeStatusBadge(status: PlaceStatus) {
+  switch (status) {
+    case 'cancelled':
+      return <span className="badge badge--danger">Annulée</span>;
+    case 'confirmed':
+      return <span className="badge badge--ok">Confirmée</span>;
+    case 'done':
+      return <span className="badge badge--ok">Faite</span>;
+    case 'idea':
+      return <span className="badge badge--warn">Idée</span>;
+    case 'planned':
+      return <span className="badge badge--warn">Planifiée</span>;
+  }
 }
 
 export function BookingsDocumentsTab({
@@ -158,6 +192,30 @@ export function BookingsDocumentsTab({
     await repository.deleteBooking(bk.id);
   };
 
+  const handleToggleCancelPlace = async (pl: PlaceActivity) => {
+    const nextStatus: PlaceStatus = pl.status === 'cancelled' ? 'confirmed' : 'cancelled';
+    if (
+      nextStatus === 'cancelled' &&
+      !window.confirm(
+        `Annuler « ${pl.title} » ? Cette fiche sera retirée du Roadbook et du Budget total (réactivable ici).`,
+      )
+    ) {
+      return;
+    }
+    await repository.savePlaceActivity({ ...pl, status: nextStatus });
+  };
+
+  const handleDeletePlace = async (pl: PlaceActivity) => {
+    if (!window.confirm(`Supprimer définitivement « ${pl.title} » ?`)) return;
+    const linked = bundle.budgetItems.filter(
+      (b) => b.linked_entity_id === pl.id && b.deleted_at === null,
+    );
+    for (const item of linked) {
+      await repository.deleteBudgetItem(item.id);
+    }
+    await repository.deletePlaceActivity(pl.id);
+  };
+
   const renderAttachmentsBlock = (entityType: LinkableEntityType, entityId: string) => {
     const items = bundle.attachments.filter(
       (att) => att.entity_id === entityId && att.deleted_at === null,
@@ -206,9 +264,22 @@ export function BookingsDocumentsTab({
     );
   };
 
+  const bookablePlaces = bundle.places.filter(
+    (pl) =>
+      pl.category === 'show' ||
+      pl.category === 'sight' ||
+      pl.category === 'activity' ||
+      pl.category === 'restaurant' ||
+      Boolean(pl.booking_ref) ||
+      Boolean(pl.provider) ||
+      bundle.attachments.some((att) => att.entity_id === pl.id && att.deleted_at === null) ||
+      Boolean(findLinkedBudget(pl.id)),
+  );
+
   const cancelledCount =
     bundle.accommodations.filter((a) => a.status === 'cancelled').length +
-    bundle.bookings.filter((b) => b.status === 'cancelled').length;
+    bundle.bookings.filter((b) => b.status === 'cancelled').length +
+    bundle.places.filter((p) => p.status === 'cancelled').length;
 
   const filteredAccommodations = bundle.accommodations.filter((acc) => {
     if (filter === 'cancelled') return acc.status === 'cancelled';
@@ -220,12 +291,24 @@ export function BookingsDocumentsTab({
     if (filter === 'cancelled') return bk.status === 'cancelled';
     if (filter === 'all') return true;
     if (filter === 'accommodations') return false;
+    if (filter === 'shows_visits') return bk.type === 'ticket';
     if (filter === 'rental') return bk.type === 'car_rental' || bk.type === 'other_rental';
     return bk.type === filter;
   });
 
-  const activeLinkedBudget =
-    drawerTarget?.item ? findLinkedBudget(drawerTarget.item.id) : null;
+  const filteredPlaces =
+    filter === 'cancelled'
+      ? bundle.places.filter((pl) => pl.status === 'cancelled')
+      : filter === 'all' || filter === 'shows_visits'
+        ? bookablePlaces
+        : [];
+
+  const activeLinkedBudget = drawerTarget?.item ? findLinkedBudget(drawerTarget.item.id) : null;
+  const activeDrawerAttachments = drawerTarget?.item
+    ? bundle.attachments.filter(
+        (att) => att.entity_id === drawerTarget.item!.id && att.deleted_at === null,
+      )
+    : [];
 
   return (
     <div>
@@ -247,7 +330,7 @@ export function BookingsDocumentsTab({
               ['flight', 'Vols'],
               ['train', 'Trains'],
               ['rental', 'Locations'],
-              ['ticket', 'Billets'],
+              ['shows_visits', 'Spectacles / Visites'],
               ['cancelled', `Annulées (${cancelledCount})`],
             ] as const
           ).map(([key, label]) => (
@@ -289,6 +372,22 @@ export function BookingsDocumentsTab({
           >
             <Plus size={14} />
             Transport / Location
+          </button>
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() =>
+              setDrawerTarget({
+                kind: 'place',
+                defaultDate: bundle.trip.start_date,
+                defaultCategory: 'show',
+                allowKindSwitch: true,
+                nextSortOrder: bundle.accommodations.length,
+              })
+            }
+          >
+            <Plus size={14} />
+            Spectacle / Visite
           </button>
         </div>
       </div>
@@ -509,11 +608,112 @@ export function BookingsDocumentsTab({
           );
         })}
 
-        {filteredAccommodations.length === 0 && filteredBookings.length === 0 && (
-          <div className="card" style={{ color: 'var(--muted)' }}>
-            Aucune réservation dans ce filtre.
-          </div>
-        )}
+        {filteredPlaces.map((pl) => {
+          const linkedBudget = findLinkedBudget(pl.id);
+          const isCancelled = pl.status === 'cancelled';
+
+          return (
+            <article
+              key={pl.id}
+              className={`card ${isCancelled ? 'card--cancelled' : pl.status === 'idea' || pl.status === 'planned' ? 'card--proposed' : ''}`}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span className="badge badge--primary">
+                      {PLACE_CATEGORY_LABELS[pl.category]}
+                    </span>
+                    {placeStatusBadge(pl.status)}
+                    {pl.provider && <span className="badge">{pl.provider}</span>}
+                    {linkedBudget && (
+                      <span className="badge badge--accent">
+                        {formatEur(linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents)}
+                      </span>
+                    )}
+                  </div>
+                  <h3
+                    style={{
+                      margin: '6px 0 2px',
+                      textDecoration: isCancelled ? 'line-through' : undefined,
+                    }}
+                  >
+                    {pl.title}
+                  </h3>
+                  <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+                    {pl.day_date ? `Le ${pl.day_date}` : 'Non planifié (idée)'}
+                    {pl.start_local_time ? ` à ${pl.start_local_time}` : ''}
+                  </div>
+                  {pl.description && (
+                    <div style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
+                      {pl.description}
+                    </div>
+                  )}
+                  {pl.address && <div style={{ fontSize: '0.88rem' }}>{pl.address}</div>}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {pl.booking_ref && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => void handleCopyRef(pl.id, pl.booking_ref!)}
+                    >
+                      {copiedId === pl.id ? <Check size={14} /> : <Copy size={14} />}
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>{pl.booking_ref}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() =>
+                      setDrawerTarget({
+                        kind: 'place',
+                        item: pl,
+                        defaultDate: pl.day_date,
+                      })
+                    }
+                  >
+                    <Pencil size={14} />
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn--sm ${isCancelled ? '' : 'btn--danger'}`}
+                    onClick={() => void handleToggleCancelPlace(pl)}
+                  >
+                    {isCancelled ? <RotateCcw size={14} /> : <Ban size={14} />}
+                    {isCancelled ? 'Réactiver' : 'Annuler'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger"
+                    aria-label={`Supprimer ${pl.title}`}
+                    onClick={() => void handleDeletePlace(pl)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              {renderAttachmentsBlock('places_activities', pl.id)}
+            </article>
+          );
+        })}
+
+        {filteredAccommodations.length === 0 &&
+          filteredBookings.length === 0 &&
+          filteredPlaces.length === 0 && (
+            <div className="card" style={{ color: 'var(--muted)' }}>
+              Aucune réservation dans ce filtre.
+            </div>
+          )}
       </div>
 
       {drawerTarget && (
@@ -522,6 +722,8 @@ export function BookingsDocumentsTab({
           tripId={bundle.trip.id}
           target={drawerTarget}
           linkedBudgetItem={activeLinkedBudget}
+          attachments={activeDrawerAttachments}
+          onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}
         />
       )}

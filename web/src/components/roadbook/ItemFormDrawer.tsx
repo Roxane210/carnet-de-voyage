@@ -1,6 +1,8 @@
 import {
   ACCOMMODATION_TYPES,
+  ALLOWED_ATTACHMENT_MIMES,
   BOOKING_TYPES,
+  MAX_ATTACHMENT_BYTES,
   PLACE_CATEGORIES,
   PLACE_STATUSES,
   RESERVATION_STATUSES,
@@ -8,18 +10,21 @@ import {
   parseGoogleMapsCoordinates,
   type Accommodation,
   type AccommodationType,
+  type Attachment,
+  type AttachmentMimeType,
   type Booking,
   type BookingType,
   type BudgetCategory,
   type BudgetItem,
+  type LinkableEntityType,
   type PlaceActivity,
   type PlaceCategory,
   type PlaceStatus,
   type ReservationStatus,
 } from '@carnet-de-route/shared';
-import { BedDouble, Car, MapPin, Trash2, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
-import type { DataRepository } from '../../data/repository.js';
+import { BedDouble, Car, FileText, MapPin, Paperclip, Trash2, X } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import type { AttachmentUploadInput, DataRepository } from '../../data/repository.js';
 
 export type DrawerTarget =
   | {
@@ -43,6 +48,7 @@ export type DrawerTarget =
       item?: PlaceActivity;
       defaultDate: string | null;
       defaultCity?: string | null;
+      defaultCategory?: PlaceCategory;
       nextSortOrder?: number;
       allowKindSwitch?: boolean;
     };
@@ -52,6 +58,8 @@ interface ItemFormDrawerProps {
   tripId: string;
   target: DrawerTarget;
   linkedBudgetItem?: BudgetItem | null;
+  attachments?: Attachment[];
+  onOpenAttachment?: (attachment: Attachment) => void;
   onClose: () => void;
 }
 
@@ -78,11 +86,20 @@ const BOOKING_LABELS: Record<BookingType, string> = {
 };
 
 const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
+  show: 'Spectacle / Concert',
   sight: 'Monument / Visite',
   restaurant: 'Restaurant / Café',
   activity: 'Activité',
   note: 'Note libre',
   other: 'Autre',
+};
+
+const PLACE_STATUS_LABELS: Record<PlaceStatus, string> = {
+  planned: 'Planifié',
+  confirmed: 'Confirmé / Réservé',
+  idea: 'Idée POI',
+  done: 'Fait',
+  cancelled: 'Annulé',
 };
 
 function centsToInputValue(cents: number | undefined): string {
@@ -108,6 +125,8 @@ export function ItemFormDrawer({
   tripId,
   target,
   linkedBudgetItem,
+  attachments = [],
+  onOpenAttachment,
   onClose,
 }: ItemFormDrawerProps) {
   const existingItem = target.item;
@@ -209,7 +228,7 @@ export function ItemFormDrawer({
     target.kind === 'place' ? (target.item?.start_local_time ?? '') : '',
   );
   const [placeCategory, setPlaceCategory] = useState<PlaceCategory>(
-    target.kind === 'place' ? (target.item?.category ?? 'sight') : 'sight',
+    target.kind === 'place' ? (target.item?.category ?? target.defaultCategory ?? 'sight') : 'sight',
   );
   const [placeStatus, setPlaceStatus] = useState<PlaceStatus>(
     target.kind === 'place' ? (target.item?.status ?? 'planned') : 'planned',
@@ -220,6 +239,7 @@ export function ItemFormDrawer({
 
   const [coordsNotice, setCoordsNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<AttachmentUploadInput[]>([]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -267,8 +287,45 @@ export function ItemFormDrawer({
     return trimmed.length >= 16 ? trimmed.slice(0, 16) : trimmed;
   };
 
+  const entityTypeForKind: LinkableEntityType =
+    activeKind === 'accommodation'
+      ? 'accommodations'
+      : activeKind === 'booking'
+        ? 'bookings'
+        : 'places_activities';
+
+  const handleFileSelect = async (event: ChangeEvent<HTMLInputElement>) => {
+    setFormError(null);
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
+      setFormError(
+        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
+      );
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setFormError('Le fichier dépasse la limite de 20 Mo.');
+      return;
+    }
+
+    const upload: AttachmentUploadInput = {
+      filename: file.name,
+      mimeType: file.type as AttachmentMimeType,
+      blob: file,
+    };
+
+    if (existingItem) {
+      await repository.addAttachment(tripId, entityTypeForKind, existingItem.id, upload);
+    } else {
+      setPendingFiles((prev) => [...prev, upload]);
+    }
+  };
+
   const syncLinkedBudget = async (
-    entityType: 'accommodations' | 'bookings',
+    entityType: 'accommodations' | 'bookings' | 'places_activities',
     entityId: string,
     category: BudgetCategory,
     label: string,
@@ -356,6 +413,11 @@ export function ItemFormDrawer({
         saved.name,
         saved.check_in_date,
       );
+      if (!existingItem) {
+        for (const f of pendingFiles) {
+          await repository.addAttachment(tripId, 'accommodations', saved.id, f);
+        }
+      }
     } else if (activeKind === 'booking') {
       const normStart = normalizeLocalDateTime(startLocalDatetime);
       const normEnd = normalizeLocalDateTime(endLocalDatetime);
@@ -394,8 +456,13 @@ export function ItemFormDrawer({
         saved.title,
         saved.start_local_datetime.slice(0, 10),
       );
+      if (!existingItem) {
+        for (const f of pendingFiles) {
+          await repository.addAttachment(tripId, 'bookings', saved.id, f);
+        }
+      }
     } else {
-      await repository.savePlaceActivity({
+      const saved = await repository.savePlaceActivity({
         id: target.kind === 'place' ? target.item?.id : undefined,
         trip_id: tripId,
         day_date: dayDate.trim() || null,
@@ -408,9 +475,23 @@ export function ItemFormDrawer({
         lng: parsedLng,
         maps_url: mapsUrl.trim() || null,
         status: placeStatus,
+        booking_ref: bookingRef.trim() || null,
+        provider: provider.trim() || null,
         sort_order: target.kind === 'place' ? (target.item?.sort_order ?? 0) : 0,
         notes: notes.trim() || null,
       });
+      await syncLinkedBudget(
+        'places_activities',
+        saved.id,
+        placeCategory === 'restaurant' ? 'food' : 'activity',
+        saved.title,
+        saved.day_date,
+      );
+      if (!existingItem) {
+        for (const f of pendingFiles) {
+          await repository.addAttachment(tripId, 'places_activities', saved.id, f);
+        }
+      }
     }
     onClose();
   };
@@ -441,8 +522,8 @@ export function ItemFormDrawer({
           ? 'Modifier le transport / location'
           : 'Ajouter un vol, train ou location'
         : existingItem
-          ? 'Modifier l’étape / point d’intérêt'
-          : 'Ajouter une étape, note ou POI';
+          ? 'Modifier le spectacle / visite'
+          : 'Ajouter un spectacle, visite ou note';
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={drawerTitle}>
@@ -465,7 +546,7 @@ export function ItemFormDrawer({
               onClick={() => setActiveKind('place')}
             >
               <MapPin size={14} />
-              Étape / Visite
+              Spectacle / Visite
             </button>
             <button
               type="button"
@@ -806,7 +887,7 @@ export function ItemFormDrawer({
             </>
           )}
 
-          {(activeKind === 'accommodation' || activeKind === 'booking') && (
+          {(activeKind === 'accommodation' || activeKind === 'booking' || activeKind === 'place') && (
             <div className="cost-box">
               <div className="cost-box__title">
                 Coût (€) — intégré automatiquement dans le Budget total
@@ -902,15 +983,39 @@ export function ItemFormDrawer({
                   >
                     {PLACE_STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {s === 'planned' ? 'Planifié' : s === 'idea' ? 'Idée POI' : 'Fait'}
+                        {PLACE_STATUS_LABELS[s]}
                       </option>
                     ))}
                   </select>
                 </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="pl-ref">
+                    Numéro de réservation / Billet
+                  </label>
+                  <input
+                    id="pl-ref"
+                    className="input"
+                    placeholder="Ex. SCALA-8821, DUOMO-45"
+                    value={bookingRef}
+                    onChange={(e) => setBookingRef(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="pl-provider">
+                    Billetterie / Organisateur
+                  </label>
+                  <input
+                    id="pl-provider"
+                    className="input"
+                    placeholder="Ex. Fnac Spectacles, Musée..."
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  />
+                </div>
               </div>
               <div className="field">
                 <label className="field__label" htmlFor="pl-desc">
-                  Description
+                  Description / Détails
                 </label>
                 <input
                   id="pl-desc"
@@ -996,6 +1101,69 @@ export function ItemFormDrawer({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
+          </div>
+
+          <div className="cost-box" aria-label="Pièces jointes PDF ou photos">
+            <div className="cost-box__title">Pièces jointes (PDF billets, factures, photos)</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              {existingItem
+                ? attachments.map((att) => (
+                    <div key={att.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--primary"
+                        onClick={() => onOpenAttachment?.(att)}
+                      >
+                        <FileText size={14} />
+                        {att.filename}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger"
+                        aria-label={`Supprimer ${att.filename}`}
+                        onClick={() => {
+                          if (window.confirm(`Supprimer le document « ${att.filename} » ?`)) {
+                            void repository.deleteAttachment(att.id);
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))
+                : pendingFiles.map((file, idx) => (
+                    <div
+                      key={`${file.filename}-${idx}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <span className="badge badge--primary">
+                        <FileText size={13} />
+                        {file.filename}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger"
+                        aria-label={`Retirer ${file.filename}`}
+                        onClick={() =>
+                          setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+
+              <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
+                <Paperclip size={14} />
+                Joindre PDF / Photo
+                <input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleFileSelect(e)}
+                />
+              </label>
+            </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>

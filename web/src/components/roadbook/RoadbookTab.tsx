@@ -1,10 +1,15 @@
 import {
+  ALLOWED_ATTACHMENT_MIMES,
+  MAX_ATTACHMENT_BYTES,
   buildGoogleMapsPlaceUrl,
   groupRoadbookByDay,
   type AccommodationType,
   type Attachment,
+  type AttachmentMimeType,
   type Booking,
+  type LinkableEntityType,
   type PlaceActivity,
+  type PlaceCategory,
 } from '@carnet-de-route/shared';
 import {
   ArrowDown,
@@ -19,12 +24,13 @@ import {
   Lightbulb,
   Map as MapIcon,
   MapPin,
+  Paperclip,
   Pencil,
   Plane,
   Plus,
   Train,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 import { AccommodationLegCard } from './AccommodationLegCard.js';
@@ -43,6 +49,15 @@ const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
   family: 'Famille',
   camping: 'Camping',
   other: 'Hébergement',
+};
+
+const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
+  show: 'Spectacle / Concert',
+  sight: 'Monument / Visite',
+  restaurant: 'Restaurant / Café',
+  activity: 'Activité',
+  note: 'Note libre',
+  other: 'Autre',
 };
 
 function bookingIcon(type: Booking['type']) {
@@ -79,6 +94,7 @@ export function RoadbookTab({
       : false,
   );
   const [backlogOpen, setBacklogOpen] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const scrollTimerRef = useRef<number | null>(null);
 
   // Édition rapide de la ville par défaut d'un jour
@@ -198,25 +214,63 @@ export function RoadbookTab({
     });
   };
 
-  const renderAttachmentButtons = (entityId: string) => {
+  const handleQuickUpload = async (
+    entityType: LinkableEntityType,
+    entityId: string,
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    setUploadError(null);
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
+      setUploadError(
+        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
+      );
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setUploadError('Le fichier dépasse la limite de 20 Mo.');
+      return;
+    }
+
+    await repository.addAttachment(bundle.trip.id, entityType, entityId, {
+      filename: file.name,
+      mimeType: file.type as AttachmentMimeType,
+      blob: file,
+    });
+  };
+
+  const renderAttachmentButtons = (entityType: LinkableEntityType, entityId: string) => {
     const atts = attachmentsFor(entityId);
-    if (atts.length === 0) return null;
     return (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      <div
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         {atts.map((att) => (
           <button
             key={att.id}
             type="button"
-            className="btn btn--sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenAttachment?.(att);
-            }}
+            className="btn btn--sm btn--primary"
+            onClick={() => onOpenAttachment?.(att)}
           >
             <FileText size={14} />
             {att.filename}
           </button>
         ))}
+
+        <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
+          <Paperclip size={13} />
+          + PDF / Photo
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleQuickUpload(entityType, entityId, e)}
+          />
+        </label>
       </div>
     );
   };
@@ -265,13 +319,14 @@ export function RoadbookTab({
               setDrawerTarget({
                 kind: 'place',
                 defaultDate: dayFilter ?? bundle.trip.start_date,
+                defaultCategory: 'show',
                 allowKindSwitch: true,
                 nextSortOrder: bundle.accommodations.length,
               })
             }
           >
             <Plus size={15} />
-            Étape / Note / POI
+            Spectacle / Visite
           </button>
           <button
             type="button"
@@ -308,6 +363,23 @@ export function RoadbookTab({
           ))}
         </div>
       </div>
+
+      {/* Barre d'erreur upload PDF/Photo éventuelle */}
+      {uploadError && (
+        <div
+          role="alert"
+          className="card"
+          style={{
+            marginBottom: 12,
+            borderColor: 'var(--danger)',
+            background: 'var(--danger-soft)',
+            color: 'var(--danger)',
+            fontWeight: 600,
+          }}
+        >
+          {uploadError}
+        </div>
+      )}
 
       {/* Bloc repliable « Idées non planifiées » */}
       {grouped.unscheduledIdeas.length > 0 && (
@@ -538,6 +610,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
+                            {renderAttachmentButtons('accommodations', acc.id)}
                           </article>
                         );
                       }
@@ -580,6 +653,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
+                            {renderAttachmentButtons('bookings', bk.id)}
                           </article>
                         );
                       }
@@ -670,7 +744,7 @@ export function RoadbookTab({
                                 {bk.notes}
                               </p>
                             )}
-                            {renderAttachmentButtons(bk.id)}
+                            {renderAttachmentButtons('bookings', bk.id)}
                           </article>
                         );
                       }
@@ -759,7 +833,7 @@ export function RoadbookTab({
                                 Google Maps
                               </a>
                             </div>
-                            {renderAttachmentButtons(acc.id)}
+                            {renderAttachmentButtons('accommodations', acc.id)}
                           </article>
                         );
                       }
@@ -769,6 +843,7 @@ export function RoadbookTab({
                         (p) => (p.start_local_time ?? '') === (pl.start_local_time ?? ''),
                       );
                       const slotIdx = sameSlotPlaces.findIndex((p) => p.id === pl.id);
+                      const linkedPlaceBudget = findLinkedBudget(pl.id);
                       return (
                         <article
                           key={`pl-${pl.id}`}
@@ -782,12 +857,29 @@ export function RoadbookTab({
                                 {pl.start_local_time && (
                                   <span className="entry-card__time">{pl.start_local_time}</span>
                                 )}
-                                <span className="badge">
+                                <span className="badge badge--primary">
                                   <MapPin size={13} />
-                                  {pl.category}
+                                  {PLACE_CATEGORY_LABELS[pl.category]}
                                 </span>
+                                {pl.status === 'confirmed' && (
+                                  <span className="badge badge--ok">Confirmé</span>
+                                )}
                                 {pl.status === 'idea' && (
                                   <span className="badge badge--warn">Idée</span>
+                                )}
+                                {pl.provider && <span className="badge">{pl.provider}</span>}
+                                {pl.booking_ref && (
+                                  <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
+                                    Réf. {pl.booking_ref}
+                                  </span>
+                                )}
+                                {linkedPlaceBudget && (
+                                  <span className="badge badge--accent">
+                                    {formatEur(
+                                      linkedPlaceBudget.actual_eur_cents ||
+                                        linkedPlaceBudget.planned_eur_cents,
+                                    )}
+                                  </span>
                                 )}
                               </div>
                               <h4 style={{ margin: '6px 0 2px' }}>{pl.title}</h4>
@@ -878,7 +970,7 @@ export function RoadbookTab({
                               ))}
                             </select>
                           </div>
-                          {renderAttachmentButtons(pl.id)}
+                          {renderAttachmentButtons('places_activities', pl.id)}
                         </article>
                       );
                     })
@@ -911,6 +1003,8 @@ export function RoadbookTab({
           tripId={bundle.trip.id}
           target={drawerTarget}
           linkedBudgetItem={activeLinkedBudget}
+          attachments={drawerTarget.item ? attachmentsFor(drawerTarget.item.id) : []}
+          onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}
         />
       )}
