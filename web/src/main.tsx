@@ -28,7 +28,7 @@ if (repository instanceof OfflineSyncRepository) {
   });
 }
 
-const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.0';
+const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.1';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

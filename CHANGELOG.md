@@ -3,6 +3,14 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.1] - 2026-12-30
+
+### Corrigé & Renforcé
+- **Sécurité des liens & téléchargements :** validation stricte `http:`/`https:` sur les URL d'itinéraires (`maps_directions_url`) via `sanitizeHttpUrl` et en-tête RFC 5987 (`filename*=UTF-8''`) lors du téléchargement de pièces jointes côté serveur.
+- **Fiabilité hors-ligne & pièces jointes :** délai étendu (`45 s`) pour le transfert de gros PDF/photos sans bloquer la synchro JSON rapide (`3 s`), purge automatique des entrées fantômes si le serveur refuse un fichier (`400`/`404`/`409`/`413`), nettoyage systématique des pièces jointes et blobs orphelins à la suppression d'un voyage, hébergement, réservation ou spectacle, et verrou de soumission dans le tiroir pour éviter tout doublon en cas d'échec d'upload.
+- **Ergonomie & accessibilité :** bouton d'ajout PDF/Photo utilisable au clavier (`AttachmentUploadButton`), rejet des fichiers vides (`0 octet`), conservation du statut (`confirmed`, etc.) lors du déplacement d'un spectacle vers un autre jour, touche `Échap` isolée sur la visionneuse PDF sans fermer le tiroir sous-jacent, et mise à jour fluide des marqueurs sélectionnés sur la carte Leaflet.
+- **Qualité & factorisation :** factorisation des formateurs et libellés dans `web/src/utils/format.ts`, validation partagée des fichiers dans `web/src/utils/attachments.ts`, pré-indexation des budgets/pièces jointes, et ajout de tests ciblés (migration SQLite `v1.1 -> v1.2`, purge hors-ligne, nettoyage à la suppression, accessibilité & `Échap`).
+
 ## [1.2.0] - 2026-12-30
 
 ### Ajouté

@@ -19,9 +19,9 @@ function readAppVersion(): string {
   try {
     const pkgPath = fileURLToPath(new URL('../package.json', import.meta.url));
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string };
-    return pkg.version ?? '1.2.0';
+    return pkg.version ?? '1.2.1';
   } catch {
-    return '1.2.0';
+    return '1.2.1';
   }
 }
 
