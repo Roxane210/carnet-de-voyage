@@ -6,13 +6,17 @@ import {
   type SyncPushRequest,
   type SyncPushResponse,
 } from '@carnet-de-route/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CarnetDeRouteDb } from '../src/data/indexeddb.js';
 import { OfflineSyncRepository } from '../src/data/offline-sync-repository.js';
 
 function uniqueDbName(): string {
   return `cdr-test-${Math.random().toString(36).slice(2)}`;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('OfflineSyncRepository', () => {
   it('démarre en strict local-first et bascule en mode local sur timeout court si Tailscale est coupé', async () => {
@@ -794,7 +798,7 @@ describe('OfflineSyncRepository', () => {
     onlineSpy.mockReturnValue(true);
     putStatus = 409;
     await repo.syncNow();
-    expect(await repo.getAttachmentBlob(pngAtt.id)).not.toBeNull();
+    expect(await repo.getAttachmentBlob(pngAtt.id)).toBeNull();
 
     const remoteBlob = await repo.getAttachmentBlob(REMOTE_ATT_ID);
     expect(remoteBlob).not.toBeNull();
@@ -1066,5 +1070,147 @@ describe('OfflineSyncRepository', () => {
     expect(updated?.places[0]?.provider).toBe('Opéra');
 
     onlineSpy.mockRestore();
+  });
+
+  it('nettoie les pièces jointes lors de la suppression d’entité/voyage et purge les uploads rejetés 400/409', async () => {
+    const dbName = uniqueDbName();
+    const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/sync/push')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+          mutations?: Array<{
+            entity_type: string;
+            entity_id: string;
+            payload?: Record<string, unknown>;
+          }>;
+        };
+        const nowIso = new Date().toISOString();
+        const results = (parsed.mutations ?? []).map((m, idx) => ({
+          entity_type: m.entity_type,
+          entity_id: m.entity_id,
+          status: 'APPLIED',
+          record: {
+            ...(m.payload ?? {}),
+            server_seq: idx + 1,
+            updated_at: nowIso,
+          },
+        }));
+        return new Response(
+          JSON.stringify({ results, latest_server_seq: results.length || 1 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/trips/') && url.includes('/attachments/') && init?.method === 'PUT') {
+        return new Response(JSON.stringify({ error: 'Parent supprimé' }), { status: 409 });
+      }
+      if (url.includes('/api/sync/changes')) {
+        return new Response(
+          JSON.stringify({
+            changes: {
+              trips: [],
+              accommodations: [],
+              accommodation_legs: [],
+              bookings: [],
+              places_activities: [],
+              budget_items: [],
+              attachments: [],
+            },
+            latest_server_seq: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    };
+
+    const repo = new OfflineSyncRepository({
+      dbName,
+      fetchImpl: mockFetch,
+      timeoutMs: 2000,
+      binaryTimeoutMs: 10000,
+    });
+
+    const trip = await repo.saveTrip({
+      title: 'Test orphelins',
+      start_date: '2026-09-01',
+      end_date: '2026-09-02',
+      notes: null,
+    });
+    const place = await repo.savePlaceActivity({
+      trip_id: trip.id,
+      day_date: '2026-09-01',
+      start_local_time: '20:00',
+      title: 'Spectacle',
+      category: 'show',
+      description: null,
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      status: 'confirmed',
+      booking_ref: 'REF-1',
+      provider: 'Opéra',
+      notes: null,
+    });
+    await repo.addAttachment(trip.id, 'places_activities', place.id, {
+      filename: 'billet.pdf',
+      mimeType: 'application/pdf',
+      blob: new Blob(['pdf'], { type: 'application/pdf' }),
+    });
+    expect((await repo.getTripOfflinePdfState(trip.id)).totalAttachments).toBe(1);
+
+    // Supprimer le spectacle nettoie la PJ et son blob local
+    await repo.deletePlaceActivity(place.id);
+    const bundleAfterPlaceDel = await repo.getTripBundle(trip.id);
+    expect(bundleAfterPlaceDel?.attachments).toHaveLength(0);
+    expect((await repo.getTripOfflinePdfState(trip.id)).totalAttachments).toBe(0);
+
+    // Créer un hébergement + PJ et simuler un rejet 409 lors de la synchro -> purge complète du fantôme
+    const acc = await repo.saveAccommodation({
+      trip_id: trip.id,
+      name: 'Hôtel',
+      city: 'Lyon',
+      accommodation_type: 'hotel',
+      status: 'confirmed',
+      address: null,
+      lat: null,
+      lng: null,
+      maps_url: null,
+      check_in_date: '2026-09-01',
+      check_in_time: '15:00',
+      check_out_date: '2026-09-02',
+      check_out_time: '10:00',
+      booking_ref: null,
+      provider: null,
+      phone: null,
+      notes: null,
+      sort_order: 0,
+    });
+    const rejectedAtt = await repo.addAttachment(trip.id, 'accommodations', acc.id, {
+      filename: 'rejet.pdf',
+      mimeType: 'application/pdf',
+      blob: new Blob(['pdf'], { type: 'application/pdf' }),
+    });
+
+    onlineSpy.mockReturnValue(true);
+    await repo.syncNow();
+
+    const dbCheck = new CarnetDeRouteDb(dbName);
+    expect(await dbCheck.attachments.get(rejectedAtt.id)).toBeUndefined();
+    expect(await dbCheck.local_blobs.get(rejectedAtt.id)).toBeUndefined();
+    expect(await dbCheck.local_blob_outbox.get(rejectedAtt.id)).toBeUndefined();
+    dbCheck.close();
+
+    // Attacher un PDF sur le voyage et supprimer le voyage -> tout est purgé
+    onlineSpy.mockReturnValue(false);
+    await repo.addAttachment(trip.id, 'trips', trip.id, {
+      filename: 'trip.pdf',
+      mimeType: 'application/pdf',
+      blob: new Blob(['pdf'], { type: 'application/pdf' }),
+    });
+    await repo.deleteTrip(trip.id);
+    expect((await repo.getTripOfflinePdfState(trip.id)).totalAttachments).toBe(0);
   });
 });

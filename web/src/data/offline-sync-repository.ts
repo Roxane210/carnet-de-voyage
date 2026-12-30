@@ -36,6 +36,7 @@ export interface OfflineSyncRepositoryOptions {
   apiBaseUrl?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  binaryTimeoutMs?: number;
   defaultDeviceLabel?: string;
 }
 
@@ -102,6 +103,7 @@ export class OfflineSyncRepository implements DataRepository {
   private readonly apiBaseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly binaryTimeoutMs: number;
   private readonly defaultDeviceLabel: string;
   private readonly listeners = new Set<() => void>();
   private activeSync: Promise<SyncStateSummary> | null = null;
@@ -113,6 +115,7 @@ export class OfflineSyncRepository implements DataRepository {
     this.apiBaseUrl = (options.apiBaseUrl ?? '').replace(/\/+$/, '');
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = options.timeoutMs ?? 3000;
+    this.binaryTimeoutMs = options.binaryTimeoutMs ?? 45_000;
     this.defaultDeviceLabel = options.defaultDeviceLabel ?? 'Pixel 8';
   }
 
@@ -161,9 +164,13 @@ export class OfflineSyncRepository implements DataRepository {
     return created;
   }
 
-  private async fetchWithTimeout(path: string, init?: RequestInit): Promise<Response> {
+  private async fetchWithTimeout(
+    path: string,
+    init?: RequestInit,
+    timeoutMs = this.timeoutMs,
+  ): Promise<Response> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await this.fetchImpl(`${this.apiBaseUrl}${path}`, {
         ...init,
@@ -172,6 +179,25 @@ export class OfflineSyncRepository implements DataRepository {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private async deleteAttachmentsForEntity(entityId: string): Promise<void> {
+    const linked = (
+      await this.db.attachments.where('entity_id').equals(entityId).toArray()
+    ).filter((att) => att.deleted_at === null);
+    for (const att of linked) {
+      await this.deleteAttachment(att.id);
+    }
+  }
+
+  private async deleteAttachmentsForTrip(tripId: string): Promise<void> {
+    const linked = (
+      await this.db.attachments.where('trip_id').equals(tripId).toArray()
+    ).filter((att) => att.deleted_at === null);
+    for (const att of linked) {
+      await this.deleteAttachment(att.id);
+    }
+    await this.db.local_blobs.where('trip_id').equals(tripId).delete();
   }
 
   private async saveEntityLocally<T extends { id: string; version: number; server_seq: number; updated_at: string; updated_by_device: string; deleted_at: string | null }>(
@@ -326,6 +352,7 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async deleteTrip(tripId: string): Promise<void> {
+    await this.deleteAttachmentsForTrip(tripId);
     await this.softDeleteEntityLocally('trips', tripId);
   }
 
@@ -355,6 +382,7 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async deleteAccommodation(id: string): Promise<void> {
+    await this.deleteAttachmentsForEntity(id);
     await this.softDeleteEntityLocally('accommodations', id);
   }
 
@@ -417,6 +445,7 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async deleteBooking(id: string): Promise<void> {
+    await this.deleteAttachmentsForEntity(id);
     await this.softDeleteEntityLocally('bookings', id);
   }
 
@@ -443,6 +472,7 @@ export class OfflineSyncRepository implements DataRepository {
   }
 
   async deletePlaceActivity(id: string): Promise<void> {
+    await this.deleteAttachmentsForEntity(id);
     await this.softDeleteEntityLocally('places_activities', id);
   }
 
@@ -571,7 +601,11 @@ export class OfflineSyncRepository implements DataRepository {
     }
 
     try {
-      const response = await this.fetchWithTimeout(`/api/attachments/${attachmentId}/content`);
+      const response = await this.fetchWithTimeout(
+        `/api/attachments/${attachmentId}/content`,
+        undefined,
+        this.binaryTimeoutMs,
+      );
       if (!response.ok) {
         return null;
       }
@@ -642,7 +676,11 @@ export class OfflineSyncRepository implements DataRepository {
         continue;
       }
       try {
-        const res = await this.fetchWithTimeout(`/api/attachments/${att.id}/content`);
+        const res = await this.fetchWithTimeout(
+          `/api/attachments/${att.id}/content`,
+          undefined,
+          this.binaryTimeoutMs,
+        );
         if (!res.ok) {
           continue;
         }
@@ -685,7 +723,11 @@ export class OfflineSyncRepository implements DataRepository {
 
   async exportTripZip(tripId: string): Promise<{ blob: Blob; filename: string }> {
     try {
-      const response = await this.fetchWithTimeout(`/api/trips/${tripId}/export`);
+      const response = await this.fetchWithTimeout(
+        `/api/trips/${tripId}/export`,
+        undefined,
+        this.binaryTimeoutMs,
+      );
       if (response.ok) {
         const blob = await response.blob();
         return {
@@ -977,20 +1019,33 @@ export class OfflineSyncRepository implements DataRepository {
             method: 'PUT',
             body: formData,
           },
+          this.binaryTimeoutMs,
         );
         if (res.ok) {
           const savedAtt = (await res.json()) as Attachment;
           await this.db.attachments.put(savedAtt);
           await this.db.local_blob_outbox.delete(item.attachment_id);
         } else if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 413) {
-          await this.db.local_blob_outbox.delete(item.attachment_id);
+          await this.db.transaction(
+            'rw',
+            [this.db.attachments, this.db.local_blobs, this.db.local_blob_outbox],
+            async () => {
+              await this.db.local_blob_outbox.delete(item.attachment_id);
+              await this.db.attachments.delete(item.attachment_id);
+              await this.db.local_blobs.delete(item.attachment_id);
+            },
+          );
         } else {
           throw new Error(`HTTP ${res.status} lors de l'upload de pièce jointe`);
         }
       } else {
-        const res = await this.fetchWithTimeout(`/api/attachments/${item.attachment_id}`, {
-          method: 'DELETE',
-        });
+        const res = await this.fetchWithTimeout(
+          `/api/attachments/${item.attachment_id}`,
+          {
+            method: 'DELETE',
+          },
+          this.binaryTimeoutMs,
+        );
         if (res.ok) {
           await this.db.local_blob_outbox.delete(item.attachment_id);
         } else {

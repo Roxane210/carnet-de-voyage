@@ -136,6 +136,13 @@ export class MockRepository implements DataRepository {
 
   async deleteTrip(tripId: string): Promise<void> {
     this.softDelete(this.dataset.trips, tripId);
+    const now = new Date().toISOString();
+    for (const att of this.dataset.attachments) {
+      if (att.trip_id === tripId && att.deleted_at === null) {
+        att.deleted_at = now;
+        this.dataset.blobs.delete(att.id);
+      }
+    }
     this.notify();
   }
 
@@ -171,6 +178,7 @@ export class MockRepository implements DataRepository {
 
   async deleteAccommodation(id: string): Promise<void> {
     this.softDelete(this.dataset.accommodations, id);
+    this.softDeleteAttachmentsForEntity(id);
     this.notify();
   }
 
@@ -235,6 +243,7 @@ export class MockRepository implements DataRepository {
 
   async deleteBooking(id: string): Promise<void> {
     this.softDelete(this.dataset.bookings, id);
+    this.softDeleteAttachmentsForEntity(id);
     this.notify();
   }
 
@@ -265,7 +274,18 @@ export class MockRepository implements DataRepository {
 
   async deletePlaceActivity(id: string): Promise<void> {
     this.softDelete(this.dataset.places, id);
+    this.softDeleteAttachmentsForEntity(id);
     this.notify();
+  }
+
+  private softDeleteAttachmentsForEntity(entityId: string): void {
+    const now = new Date().toISOString();
+    for (const att of this.dataset.attachments) {
+      if (att.entity_id === entityId && att.deleted_at === null) {
+        att.deleted_at = now;
+        this.dataset.blobs.delete(att.id);
+      }
+    }
   }
 
   async saveBudgetItem(input: SaveBudgetItemInput): Promise<BudgetItem> {
