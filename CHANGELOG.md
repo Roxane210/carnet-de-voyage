@@ -3,6 +3,11 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.2] - 2026-12-30
+
+### Corrigé
+- Correction d'un appel `uniqueDbName()` dans [web/tests/offline-sync-repository.test.ts](./web/tests/offline-sync-repository.test.ts) qui faisait échouer `tsc` (`npm run build`) lors de la construction de l'image Docker.
+
 ## [1.1.1] - 2026-12-29
 
 ### Corrigé

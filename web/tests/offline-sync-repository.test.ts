@@ -885,7 +885,7 @@ describe('OfflineSyncRepository', () => {
   });
 
   it('normalise proprement d’anciens enregistrements v1.0 en IndexedDB (day_cities, status, sort_order)', async () => {
-    const dbName = uniqueDbName('legacy-v10');
+    const dbName = uniqueDbName();
     const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const tripId = '11111111-1111-4111-8111-111111111199';
     const accId = '22222222-2222-4222-8222-222222222299';
