@@ -8,6 +8,7 @@ import {
 import { Crosshair, ExternalLink, MapPin, Plus, Search } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import { PLACE_CATEGORY_LABELS } from '../../utils/format.js';
 import { InteractiveTripMap } from './InteractiveTripMap.js';
 
 interface MapAndPoiTabProps {
@@ -288,7 +289,7 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
               >
                 {PLACE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {PLACE_CATEGORY_LABELS[c]}
                   </option>
                 ))}
               </select>
@@ -465,7 +466,7 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
                 <div>
                   <span className="badge">
                     <MapPin size={12} />
-                    {idea.category}
+                    {PLACE_CATEGORY_LABELS[idea.category]}
                   </span>{' '}
                   <strong>{idea.title}</strong>
                   {idea.description && (

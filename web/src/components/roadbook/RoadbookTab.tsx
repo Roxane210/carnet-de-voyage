@@ -1,15 +1,11 @@
 import {
-  ALLOWED_ATTACHMENT_MIMES,
-  MAX_ATTACHMENT_BYTES,
   buildGoogleMapsPlaceUrl,
   groupRoadbookByDay,
-  type AccommodationType,
   type Attachment,
-  type AttachmentMimeType,
   type Booking,
+  type BudgetItem,
   type LinkableEntityType,
   type PlaceActivity,
-  type PlaceCategory,
 } from '@carnet-de-route/shared';
 import {
   ArrowDown,
@@ -24,14 +20,19 @@ import {
   Lightbulb,
   Map as MapIcon,
   MapPin,
-  Paperclip,
   Pencil,
   Plane,
   Plus,
   Train,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataRepository, TripBundle } from '../../data/repository.js';
+import {
+  ACC_TYPE_SHORT_LABELS,
+  PLACE_CATEGORY_LABELS,
+  formatEur,
+} from '../../utils/format.js';
+import { AttachmentUploadButton } from '../bookings/AttachmentUploadButton.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 import { AccommodationLegCard } from './AccommodationLegCard.js';
 import { ItemFormDrawer, type DrawerTarget } from './ItemFormDrawer.js';
@@ -42,23 +43,6 @@ interface RoadbookTabProps {
   initialDayFilter?: string | null;
   onOpenAttachment?: (attachment: Attachment) => void;
 }
-
-const ACC_TYPE_LABELS: Record<AccommodationType, string> = {
-  hotel: 'Hôtel',
-  airbnb: 'Airbnb',
-  family: 'Famille',
-  camping: 'Camping',
-  other: 'Hébergement',
-};
-
-const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
-  show: 'Spectacle / Concert',
-  sight: 'Monument / Visite',
-  restaurant: 'Restaurant / Café',
-  activity: 'Activité',
-  note: 'Note libre',
-  other: 'Autre',
-};
 
 function bookingIcon(type: Booking['type']) {
   switch (type) {
@@ -72,10 +56,6 @@ function bookingIcon(type: Booking['type']) {
     case 'ticket':
       return <FileText size={15} />;
   }
-}
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 }
 
 export function RoadbookTab({
@@ -145,12 +125,31 @@ export function RoadbookTab({
     ? grouped.days.filter((d) => d.date === dayFilter)
     : grouped.days;
 
-  const findLinkedBudget = (entityId: string) =>
-    bundle.budgetItems.find((b) => b.linked_entity_id === entityId && b.deleted_at === null) ??
-    null;
+  const attachmentsByEntity = useMemo(() => {
+    const map = new Map<string, Attachment[]>();
+    for (const att of bundle.attachments) {
+      if (att.deleted_at !== null) continue;
+      const list = map.get(att.entity_id);
+      if (list) list.push(att);
+      else map.set(att.entity_id, [att]);
+    }
+    return map;
+  }, [bundle.attachments]);
 
-  const attachmentsFor = (entityId: string) =>
-    bundle.attachments.filter((att) => att.entity_id === entityId && att.deleted_at === null);
+  const budgetsByEntity = useMemo(() => {
+    const map = new Map<string, BudgetItem[]>();
+    for (const item of bundle.budgetItems) {
+      if (item.deleted_at !== null || !item.linked_entity_id) continue;
+      const list = map.get(item.linked_entity_id);
+      if (list) list.push(item);
+      else map.set(item.linked_entity_id, [item]);
+    }
+    return map;
+  }, [bundle.budgetItems]);
+
+  const findLinkedBudget = (entityId: string) => budgetsByEntity.get(entityId)?.[0] ?? null;
+
+  const attachmentsFor = (entityId: string) => attachmentsByEntity.get(entityId) ?? [];
 
   const handleSaveManualDayCity = async (date: string) => {
     const nextCities = { ...(bundle.trip.day_cities ?? {}) };
@@ -210,39 +209,15 @@ export function RoadbookTab({
     await repository.savePlaceActivity({
       ...place,
       day_date: nextDate || null,
-      status: nextDate ? 'planned' : 'idea',
+      status: nextDate ? (place.status === 'idea' ? 'planned' : place.status) : 'idea',
     });
   };
 
-  const handleQuickUpload = async (
+  const renderAttachmentButtons = (
     entityType: LinkableEntityType,
     entityId: string,
-    event: ChangeEvent<HTMLInputElement>,
+    entityLabel: string,
   ) => {
-    setUploadError(null);
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
-      setUploadError(
-        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
-      );
-      return;
-    }
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setUploadError('Le fichier dépasse la limite de 20 Mo.');
-      return;
-    }
-
-    await repository.addAttachment(bundle.trip.id, entityType, entityId, {
-      filename: file.name,
-      mimeType: file.type as AttachmentMimeType,
-      blob: file,
-    });
-  };
-
-  const renderAttachmentButtons = (entityType: LinkableEntityType, entityId: string) => {
     const atts = attachmentsFor(entityId);
     return (
       <div
@@ -261,16 +236,15 @@ export function RoadbookTab({
           </button>
         ))}
 
-        <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
-          <Paperclip size={13} />
-          + PDF / Photo
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            style={{ display: 'none' }}
-            onChange={(e) => void handleQuickUpload(entityType, entityId, e)}
-          />
-        </label>
+        <AttachmentUploadButton
+          label="+ PDF / Photo"
+          ariaLabel={`Joindre PDF ou photo à ${entityLabel}`}
+          onValidFile={async (upload) => {
+            setUploadError(null);
+            await repository.addAttachment(bundle.trip.id, entityType, entityId, upload);
+          }}
+          onError={(msg) => setUploadError(msg)}
+        />
       </div>
     );
   };
@@ -405,7 +379,7 @@ export function RoadbookTab({
               {grouped.unscheduledIdeas.map((idea) => (
                 <div key={idea.id} className="backlog-item">
                   <div>
-                    <span className="badge">{idea.category}</span>{' '}
+                    <span className="badge">{PLACE_CATEGORY_LABELS[idea.category]}</span>{' '}
                     <strong>{idea.title}</strong>
                     {idea.description && (
                       <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
@@ -610,7 +584,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
-                            {renderAttachmentButtons('accommodations', acc.id)}
+                            {renderAttachmentButtons('accommodations', acc.id, acc.name)}
                           </article>
                         );
                       }
@@ -653,7 +627,7 @@ export function RoadbookTab({
                                 <Pencil size={13} />
                               </button>
                             </div>
-                            {renderAttachmentButtons('bookings', bk.id)}
+                            {renderAttachmentButtons('bookings', bk.id, bk.title)}
                           </article>
                         );
                       }
@@ -744,7 +718,7 @@ export function RoadbookTab({
                                 {bk.notes}
                               </p>
                             )}
-                            {renderAttachmentButtons('bookings', bk.id)}
+                            {renderAttachmentButtons('bookings', bk.id, bk.title)}
                           </article>
                         );
                       }
@@ -770,7 +744,7 @@ export function RoadbookTab({
                                   <span className="badge badge--ok">
                                     <BedDouble size={14} />
                                     {isCheckIn ? 'Arrivée' : 'Départ'} ·{' '}
-                                    {ACC_TYPE_LABELS[acc.accommodation_type ?? 'hotel']}
+                                    {ACC_TYPE_SHORT_LABELS[acc.accommodation_type ?? 'hotel']}
                                   </span>
                                   {entry.nightsCount > 0 && isCheckIn && (
                                     <span className="badge">
@@ -807,7 +781,7 @@ export function RoadbookTab({
                                   setDrawerTarget({
                                     kind: 'accommodation',
                                     item: acc,
-                                    defaultDate: day.date,
+                                    defaultDate: acc.check_in_date,
                                     nextSortOrder: acc.sort_order,
                                   });
                                 }}
@@ -833,7 +807,7 @@ export function RoadbookTab({
                                 Google Maps
                               </a>
                             </div>
-                            {renderAttachmentButtons('accommodations', acc.id)}
+                            {renderAttachmentButtons('accommodations', acc.id, acc.name)}
                           </article>
                         );
                       }
@@ -970,7 +944,7 @@ export function RoadbookTab({
                               ))}
                             </select>
                           </div>
-                          {renderAttachmentButtons('places_activities', pl.id)}
+                          {renderAttachmentButtons('places_activities', pl.id, pl.title)}
                         </article>
                       );
                     })
@@ -1003,6 +977,9 @@ export function RoadbookTab({
           tripId={bundle.trip.id}
           target={drawerTarget}
           linkedBudgetItem={activeLinkedBudget}
+          linkedBudgetItems={
+            drawerTarget.item ? (budgetsByEntity.get(drawerTarget.item.id) ?? []) : []
+          }
           attachments={drawerTarget.item ? attachmentsFor(drawerTarget.item.id) : []}
           onOpenAttachment={onOpenAttachment}
           onClose={() => setDrawerTarget(null)}

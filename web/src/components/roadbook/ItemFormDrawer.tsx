@@ -1,8 +1,6 @@
 import {
   ACCOMMODATION_TYPES,
-  ALLOWED_ATTACHMENT_MIMES,
   BOOKING_TYPES,
-  MAX_ATTACHMENT_BYTES,
   PLACE_CATEGORIES,
   PLACE_STATUSES,
   RESERVATION_STATUSES,
@@ -11,7 +9,6 @@ import {
   type Accommodation,
   type AccommodationType,
   type Attachment,
-  type AttachmentMimeType,
   type Booking,
   type BookingType,
   type BudgetCategory,
@@ -22,9 +19,19 @@ import {
   type PlaceStatus,
   type ReservationStatus,
 } from '@carnet-de-route/shared';
-import { BedDouble, Car, FileText, MapPin, Paperclip, Trash2, X } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { BedDouble, Car, FileText, MapPin, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AttachmentUploadInput, DataRepository } from '../../data/repository.js';
+import {
+  ACC_TYPE_LABELS,
+  BOOKING_LABELS,
+  PLACE_CATEGORY_LABELS,
+  PLACE_STATUS_LABELS,
+  RESERVATION_STATUS_LABELS,
+  centsToInputValue,
+  parseEurToCents,
+} from '../../utils/format.js';
+import { AttachmentUploadButton } from '../bookings/AttachmentUploadButton.js';
 
 export type DrawerTarget =
   | {
@@ -58,60 +65,10 @@ interface ItemFormDrawerProps {
   tripId: string;
   target: DrawerTarget;
   linkedBudgetItem?: BudgetItem | null;
+  linkedBudgetItems?: BudgetItem[];
   attachments?: Attachment[];
   onOpenAttachment?: (attachment: Attachment) => void;
   onClose: () => void;
-}
-
-const ACCOMMODATION_TYPE_LABELS: Record<AccommodationType, string> = {
-  hotel: 'Hôtel',
-  airbnb: 'Airbnb / Appartement',
-  family: 'Famille / Amis',
-  camping: 'Camping / Van',
-  other: 'Autre hébergement',
-};
-
-const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = {
-  confirmed: 'Confirmé',
-  planned: 'À confirmer / Proposé',
-  cancelled: 'Annulé',
-};
-
-const BOOKING_LABELS: Record<BookingType, string> = {
-  flight: 'Vol',
-  train: 'Train',
-  car_rental: 'Location de voiture',
-  other_rental: 'Autre location',
-  ticket: 'Billet / Entrée',
-};
-
-const PLACE_CATEGORY_LABELS: Record<PlaceCategory, string> = {
-  show: 'Spectacle / Concert',
-  sight: 'Monument / Visite',
-  restaurant: 'Restaurant / Café',
-  activity: 'Activité',
-  note: 'Note libre',
-  other: 'Autre',
-};
-
-const PLACE_STATUS_LABELS: Record<PlaceStatus, string> = {
-  planned: 'Planifié',
-  confirmed: 'Confirmé / Réservé',
-  idea: 'Idée POI',
-  done: 'Fait',
-  cancelled: 'Annulé',
-};
-
-function centsToInputValue(cents: number | undefined): string {
-  if (!cents || cents <= 0) return '';
-  return (cents / 100).toFixed(2).replace(/\.00$/, '');
-}
-
-function parseEurToCents(raw: string): number {
-  const cleaned = raw.trim().replace(',', '.');
-  if (!cleaned) return 0;
-  const num = Number(cleaned);
-  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) : 0;
 }
 
 function budgetCategoryForBooking(type: BookingType): BudgetCategory {
@@ -124,16 +81,20 @@ export function ItemFormDrawer({
   repository,
   tripId,
   target,
-  linkedBudgetItem,
+  linkedBudgetItem = null,
+  linkedBudgetItems,
   attachments = [],
   onOpenAttachment,
   onClose,
 }: ItemFormDrawerProps) {
   const existingItem = target.item;
+  const resolvedBudgets =
+    linkedBudgetItems ?? (linkedBudgetItem ? [linkedBudgetItem] : []);
+  const primaryBudget = linkedBudgetItem ?? resolvedBudgets[0] ?? null;
   const [activeKind, setActiveKind] = useState<'accommodation' | 'booking' | 'place'>(target.kind);
   const canSwitchKind = !existingItem && Boolean(target.allowKindSwitch);
 
-  const fallbackDate = target.defaultDate ?? '2026-07-10';
+  const fallbackDate = target.defaultDate ?? new Date().toISOString().slice(0, 10);
 
   const [title, setTitle] = useState(() => {
     if (!existingItem) return '';
@@ -189,10 +150,10 @@ export function ItemFormDrawer({
 
   // Coût lié au budget (€)
   const [plannedEur, setPlannedEur] = useState(() =>
-    centsToInputValue(linkedBudgetItem?.planned_eur_cents),
+    centsToInputValue(primaryBudget?.planned_eur_cents),
   );
   const [actualEur, setActualEur] = useState(() =>
-    centsToInputValue(linkedBudgetItem?.actual_eur_cents),
+    centsToInputValue(primaryBudget?.actual_eur_cents),
   );
 
   // Spécifique réservation transport / location
@@ -239,7 +200,10 @@ export function ItemFormDrawer({
 
   const [coordsNotice, setCoordsNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<AttachmentUploadInput[]>([]);
+  const createdEntityIdRef = useRef<string | undefined>(undefined);
+  const savedBudgetIdRef = useRef<string | undefined>(primaryBudget?.id);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -250,6 +214,13 @@ export function ItemFormDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  const handleSwitchKind = (nextKind: 'accommodation' | 'booking' | 'place') => {
+    setActiveKind(nextKind);
+    setFormError(null);
+    setCoordsNotice(null);
+    createdEntityIdRef.current = undefined;
+  };
 
   const handleMapsUrlChange = (nextUrl: string) => {
     setMapsUrl(nextUrl);
@@ -294,29 +265,8 @@ export function ItemFormDrawer({
         ? 'bookings'
         : 'places_activities';
 
-  const handleFileSelect = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleValidAttachment = async (upload: AttachmentUploadInput) => {
     setFormError(null);
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    if (!ALLOWED_ATTACHMENT_MIMES.includes(file.type as AttachmentMimeType)) {
-      setFormError(
-        `Format non autorisé (${file.type || 'inconnu'}). Utilisez PDF, JPG, PNG ou WebP.`,
-      );
-      return;
-    }
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setFormError('Le fichier dépasse la limite de 20 Mo.');
-      return;
-    }
-
-    const upload: AttachmentUploadInput = {
-      filename: file.name,
-      mimeType: file.type as AttachmentMimeType,
-      blob: file,
-    };
-
     if (existingItem) {
       await repository.addAttachment(tripId, entityTypeForKind, existingItem.id, upload);
     } else {
@@ -335,14 +285,15 @@ export function ItemFormDrawer({
     const actualCents = parseEurToCents(actualEur);
 
     if (plannedCents === 0 && actualCents === 0) {
-      if (linkedBudgetItem) {
-        await repository.deleteBudgetItem(linkedBudgetItem.id);
+      if (savedBudgetIdRef.current) {
+        await repository.deleteBudgetItem(savedBudgetIdRef.current);
+        savedBudgetIdRef.current = undefined;
       }
       return;
     }
 
-    await repository.saveBudgetItem({
-      id: linkedBudgetItem?.id,
+    const savedBudget = await repository.saveBudgetItem({
+      id: savedBudgetIdRef.current,
       trip_id: tripId,
       category,
       label,
@@ -351,12 +302,36 @@ export function ItemFormDrawer({
       expense_date: expenseDate,
       linked_entity_type: entityType,
       linked_entity_id: entityId,
-      notes: linkedBudgetItem?.notes ?? null,
+      notes: primaryBudget?.notes ?? null,
     });
+    savedBudgetIdRef.current = savedBudget.id;
+  };
+
+  const flushPendingAttachments = async (
+    entityType: LinkableEntityType,
+    entityId: string,
+  ): Promise<boolean> => {
+    if (existingItem || pendingFiles.length === 0) return true;
+    const queue = pendingFiles.slice();
+    for (const file of queue) {
+      try {
+        await repository.addAttachment(tripId, entityType, entityId, file);
+        setPendingFiles((prev) => prev.filter((f) => f !== file));
+      } catch (err) {
+        setFormError(
+          err instanceof Error && err.message
+            ? `Fiche enregistrée, mais échec sur la pièce jointe « ${file.filename} » : ${err.message}`
+            : `Fiche enregistrée, mais impossible d'ajouter « ${file.filename} ».`,
+        );
+        return false;
+      }
+    }
+    return true;
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError(null);
     if (!title.trim()) {
       setFormError('Veuillez renseigner un titre.');
@@ -380,136 +355,159 @@ export function ItemFormDrawer({
       return;
     }
 
-    if (activeKind === 'accommodation') {
-      const safeCheckOut = checkOutDate < checkInDate ? checkInDate : checkOutDate;
-      const saved = await repository.saveAccommodation({
-        id: target.kind === 'accommodation' ? target.item?.id : undefined,
-        trip_id: tripId,
-        name: title.trim(),
-        city: city.trim() || null,
-        accommodation_type: accommodationType,
-        status: reservationStatus,
-        address: address.trim() || null,
-        lat: parsedLat,
-        lng: parsedLng,
-        maps_url: mapsUrl.trim() || null,
-        check_in_date: checkInDate,
-        check_in_time: normalizeLocalTime(checkInTime),
-        check_out_date: safeCheckOut,
-        check_out_time: normalizeLocalTime(checkOutTime),
-        booking_ref: bookingRef.trim() || null,
-        provider: provider.trim() || null,
-        phone: phone.trim() || null,
-        notes: notes.trim() || null,
-        sort_order:
-          target.kind === 'accommodation'
-            ? (target.item?.sort_order ?? target.nextSortOrder)
-            : (target.nextSortOrder ?? 0),
-      });
-      await syncLinkedBudget(
-        'accommodations',
-        saved.id,
-        'accommodation',
-        saved.name,
-        saved.check_in_date,
-      );
-      if (!existingItem) {
-        for (const f of pendingFiles) {
-          await repository.addAttachment(tripId, 'accommodations', saved.id, f);
+    setSubmitting(true);
+    try {
+      if (activeKind === 'accommodation') {
+        if (checkOutDate < checkInDate) {
+          setFormError("La date de départ ne peut pas être antérieure à la date d'arrivée.");
+          return;
+        }
+        const saved = await repository.saveAccommodation({
+          id: target.kind === 'accommodation' ? (target.item?.id ?? createdEntityIdRef.current) : createdEntityIdRef.current,
+          trip_id: tripId,
+          name: title.trim(),
+          city: city.trim() || null,
+          accommodation_type: accommodationType,
+          status: reservationStatus,
+          address: address.trim() || null,
+          lat: parsedLat,
+          lng: parsedLng,
+          maps_url: mapsUrl.trim() || null,
+          check_in_date: checkInDate,
+          check_in_time: normalizeLocalTime(checkInTime),
+          check_out_date: checkOutDate,
+          check_out_time: normalizeLocalTime(checkOutTime),
+          booking_ref: bookingRef.trim() || null,
+          provider: provider.trim() || null,
+          phone: phone.trim() || null,
+          notes: notes.trim() || null,
+          sort_order:
+            target.kind === 'accommodation'
+              ? (target.item?.sort_order ?? target.nextSortOrder)
+              : (target.nextSortOrder ?? 0),
+        });
+        createdEntityIdRef.current = saved.id;
+        await syncLinkedBudget(
+          'accommodations',
+          saved.id,
+          'accommodation',
+          saved.name,
+          saved.check_in_date,
+        );
+        if (!(await flushPendingAttachments('accommodations', saved.id))) {
+          return;
+        }
+      } else if (activeKind === 'booking') {
+        const normStart = normalizeLocalDateTime(startLocalDatetime);
+        const normEnd = normalizeLocalDateTime(endLocalDatetime);
+        if (!normStart) {
+          setFormError('La date et heure de début sont obligatoires.');
+          return;
+        }
+        if (normEnd && normEnd < normStart) {
+          setFormError('La date/heure de fin ne peut pas être antérieure au début.');
+          return;
+        }
+        const saved = await repository.saveBooking({
+          id: target.kind === 'booking' ? (target.item?.id ?? createdEntityIdRef.current) : createdEntityIdRef.current,
+          trip_id: tripId,
+          type: bookingType,
+          status: reservationStatus,
+          title: title.trim(),
+          provider: provider.trim() || null,
+          booking_ref: bookingRef.trim() || null,
+          start_local_datetime: normStart,
+          start_timezone: startTimezone.trim() || null,
+          end_local_datetime: normEnd,
+          end_timezone: endTimezone.trim() || null,
+          departure_location: departureLoc.trim() || null,
+          arrival_location: arrivalLoc.trim() || null,
+          address: address.trim() || null,
+          lat: parsedLat,
+          lng: parsedLng,
+          maps_url: mapsUrl.trim() || null,
+          notes: notes.trim() || null,
+        });
+        createdEntityIdRef.current = saved.id;
+        await syncLinkedBudget(
+          'bookings',
+          saved.id,
+          budgetCategoryForBooking(saved.type),
+          saved.title,
+          saved.start_local_datetime.slice(0, 10),
+        );
+        if (!(await flushPendingAttachments('bookings', saved.id))) {
+          return;
+        }
+      } else {
+        const saved = await repository.savePlaceActivity({
+          id: target.kind === 'place' ? (target.item?.id ?? createdEntityIdRef.current) : createdEntityIdRef.current,
+          trip_id: tripId,
+          day_date: dayDate.trim() || null,
+          start_local_time: normalizeLocalTime(startLocalTime),
+          title: title.trim(),
+          category: placeCategory,
+          description: description.trim() || null,
+          address: address.trim() || null,
+          lat: parsedLat,
+          lng: parsedLng,
+          maps_url: mapsUrl.trim() || null,
+          status: placeStatus,
+          booking_ref: bookingRef.trim() || null,
+          provider: provider.trim() || null,
+          sort_order: target.kind === 'place' ? (target.item?.sort_order ?? 0) : 0,
+          notes: notes.trim() || null,
+        });
+        createdEntityIdRef.current = saved.id;
+        await syncLinkedBudget(
+          'places_activities',
+          saved.id,
+          placeCategory === 'restaurant' ? 'food' : 'activity',
+          saved.title,
+          saved.day_date,
+        );
+        if (!(await flushPendingAttachments('places_activities', saved.id))) {
+          return;
         }
       }
-    } else if (activeKind === 'booking') {
-      const normStart = normalizeLocalDateTime(startLocalDatetime);
-      const normEnd = normalizeLocalDateTime(endLocalDatetime);
-      if (!normStart) {
-        setFormError('La date et heure de début sont obligatoires.');
-        return;
-      }
-      if (normEnd && normEnd < normStart) {
-        setFormError('La date/heure de fin ne peut pas être antérieure au début.');
-        return;
-      }
-      const saved = await repository.saveBooking({
-        id: target.kind === 'booking' ? target.item?.id : undefined,
-        trip_id: tripId,
-        type: bookingType,
-        status: reservationStatus,
-        title: title.trim(),
-        provider: provider.trim() || null,
-        booking_ref: bookingRef.trim() || null,
-        start_local_datetime: normStart,
-        start_timezone: startTimezone.trim() || null,
-        end_local_datetime: normEnd,
-        end_timezone: endTimezone.trim() || null,
-        departure_location: departureLoc.trim() || null,
-        arrival_location: arrivalLoc.trim() || null,
-        address: address.trim() || null,
-        lat: parsedLat,
-        lng: parsedLng,
-        maps_url: mapsUrl.trim() || null,
-        notes: notes.trim() || null,
-      });
-      await syncLinkedBudget(
-        'bookings',
-        saved.id,
-        budgetCategoryForBooking(saved.type),
-        saved.title,
-        saved.start_local_datetime.slice(0, 10),
+      onClose();
+    } catch (err) {
+      setFormError(
+        err instanceof Error && err.message
+          ? `Impossible d'enregistrer : ${err.message}`
+          : "Erreur inattendue lors de l'enregistrement.",
       );
-      if (!existingItem) {
-        for (const f of pendingFiles) {
-          await repository.addAttachment(tripId, 'bookings', saved.id, f);
-        }
-      }
-    } else {
-      const saved = await repository.savePlaceActivity({
-        id: target.kind === 'place' ? target.item?.id : undefined,
-        trip_id: tripId,
-        day_date: dayDate.trim() || null,
-        start_local_time: normalizeLocalTime(startLocalTime),
-        title: title.trim(),
-        category: placeCategory,
-        description: description.trim() || null,
-        address: address.trim() || null,
-        lat: parsedLat,
-        lng: parsedLng,
-        maps_url: mapsUrl.trim() || null,
-        status: placeStatus,
-        booking_ref: bookingRef.trim() || null,
-        provider: provider.trim() || null,
-        sort_order: target.kind === 'place' ? (target.item?.sort_order ?? 0) : 0,
-        notes: notes.trim() || null,
-      });
-      await syncLinkedBudget(
-        'places_activities',
-        saved.id,
-        placeCategory === 'restaurant' ? 'food' : 'activity',
-        saved.title,
-        saved.day_date,
-      );
-      if (!existingItem) {
-        for (const f of pendingFiles) {
-          await repository.addAttachment(tripId, 'places_activities', saved.id, f);
-        }
-      }
+    } finally {
+      setSubmitting(false);
     }
-    onClose();
   };
 
   const handleDelete = async () => {
-    if (!existingItem) return;
+    if (!existingItem || submitting) return;
     if (!window.confirm('Supprimer définitivement cet élément du voyage ?')) return;
-    if (linkedBudgetItem) {
-      await repository.deleteBudgetItem(linkedBudgetItem.id);
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      for (const b of resolvedBudgets) {
+        await repository.deleteBudgetItem(b.id);
+      }
+      if (target.kind === 'accommodation') {
+        await repository.deleteAccommodation(existingItem.id);
+      } else if (target.kind === 'booking') {
+        await repository.deleteBooking(existingItem.id);
+      } else {
+        await repository.deletePlaceActivity(existingItem.id);
+      }
+      onClose();
+    } catch (err) {
+      setFormError(
+        err instanceof Error && err.message
+          ? `Impossible de supprimer : ${err.message}`
+          : 'Erreur inattendue lors de la suppression.',
+      );
+    } finally {
+      setSubmitting(false);
     }
-    if (target.kind === 'accommodation') {
-      await repository.deleteAccommodation(existingItem.id);
-    } else if (target.kind === 'booking') {
-      await repository.deleteBooking(existingItem.id);
-    } else {
-      await repository.deletePlaceActivity(existingItem.id);
-    }
-    onClose();
   };
 
   const drawerTitle =
@@ -543,7 +541,7 @@ export function ItemFormDrawer({
               role="tab"
               aria-selected={activeKind === 'place'}
               className={`btn btn--sm ${activeKind === 'place' ? 'btn--primary' : ''}`}
-              onClick={() => setActiveKind('place')}
+              onClick={() => handleSwitchKind('place')}
             >
               <MapPin size={14} />
               Spectacle / Visite
@@ -553,7 +551,7 @@ export function ItemFormDrawer({
               role="tab"
               aria-selected={activeKind === 'accommodation'}
               className={`btn btn--sm ${activeKind === 'accommodation' ? 'btn--primary' : ''}`}
-              onClick={() => setActiveKind('accommodation')}
+              onClick={() => handleSwitchKind('accommodation')}
             >
               <BedDouble size={14} />
               Hébergement
@@ -563,7 +561,7 @@ export function ItemFormDrawer({
               role="tab"
               aria-selected={activeKind === 'booking'}
               className={`btn btn--sm ${activeKind === 'booking' ? 'btn--primary' : ''}`}
-              onClick={() => setActiveKind('booking')}
+              onClick={() => handleSwitchKind('booking')}
             >
               <Car size={14} />
               Transport / Location
@@ -635,7 +633,7 @@ export function ItemFormDrawer({
                   >
                     {ACCOMMODATION_TYPES.map((t) => (
                       <option key={t} value={t}>
-                        {ACCOMMODATION_TYPE_LABELS[t]}
+                        {ACC_TYPE_LABELS[t]}
                       </option>
                     ))}
                   </select>
@@ -887,45 +885,43 @@ export function ItemFormDrawer({
             </>
           )}
 
-          {(activeKind === 'accommodation' || activeKind === 'booking' || activeKind === 'place') && (
-            <div className="cost-box">
-              <div className="cost-box__title">
-                Coût (€) — intégré automatiquement dans le Budget total
+          <div className="cost-box">
+            <div className="cost-box__title">
+              Coût (€) — intégré automatiquement dans le Budget total
+            </div>
+            <div className="grid-2">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field__label" htmlFor="item-cost-actual">
+                  Coût réel / payé (€)
+                </label>
+                <input
+                  id="item-cost-actual"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="input"
+                  placeholder="Ex. 360"
+                  value={actualEur}
+                  onChange={(e) => setActualEur(e.target.value)}
+                />
               </div>
-              <div className="grid-2">
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field__label" htmlFor="item-cost-actual">
-                    Coût réel / payé (€)
-                  </label>
-                  <input
-                    id="item-cost-actual"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="input"
-                    placeholder="Ex. 360"
-                    value={actualEur}
-                    onChange={(e) => setActualEur(e.target.value)}
-                  />
-                </div>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field__label" htmlFor="item-cost-planned">
-                    Coût prévu (€, optionnel)
-                  </label>
-                  <input
-                    id="item-cost-planned"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="input"
-                    placeholder="Si vide = coût réel"
-                    value={plannedEur}
-                    onChange={(e) => setPlannedEur(e.target.value)}
-                  />
-                </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field__label" htmlFor="item-cost-planned">
+                  Coût prévu (€, optionnel)
+                </label>
+                <input
+                  id="item-cost-planned"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="input"
+                  placeholder="Si vide = coût réel"
+                  value={plannedEur}
+                  onChange={(e) => setPlannedEur(e.target.value)}
+                />
               </div>
             </div>
-          )}
+          </div>
 
           {activeKind === 'place' && (
             <>
@@ -1153,31 +1149,33 @@ export function ItemFormDrawer({
                     </div>
                   ))}
 
-              <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
-                <Paperclip size={14} />
-                Joindre PDF / Photo
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleFileSelect(e)}
-                />
-              </label>
+              <AttachmentUploadButton
+                label="Joindre PDF / Photo"
+                ariaLabel="Joindre PDF ou photo à cette fiche"
+                disabled={submitting}
+                onValidFile={handleValidAttachment}
+                onError={setFormError}
+              />
             </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn--primary">
-                Enregistrer
+              <button type="submit" className="btn btn--primary" disabled={submitting}>
+                {submitting ? 'Enregistrement...' : 'Enregistrer'}
               </button>
-              <button type="button" className="btn" onClick={onClose}>
+              <button type="button" className="btn" onClick={onClose} disabled={submitting}>
                 Annuler
               </button>
             </div>
 
             {existingItem && (
-              <button type="button" className="btn btn--danger" onClick={() => void handleDelete()}>
+              <button
+                type="button"
+                className="btn btn--danger"
+                onClick={() => void handleDelete()}
+                disabled={submitting}
+              >
                 <Trash2 size={15} />
                 Supprimer
               </button>

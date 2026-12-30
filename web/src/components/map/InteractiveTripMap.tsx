@@ -85,7 +85,12 @@ export function InteractiveTripMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const markerByIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const markerByIdRef = useRef<Map<string, { marker: L.Marker; kind: TripMapMarker['kind'] }>>(
+    new Map(),
+  );
+  const selectedEntityIdRef = useRef<string | null>(selectedEntityId);
+  const prevSelectedIdRef = useRef<string | null>(null);
+  selectedEntityIdRef.current = selectedEntityId;
   const lastBoundsRef = useRef<L.LatLngBounds | null>(null);
   const onSelectRef = useRef(onSelectEntity);
   const onMapClickRef = useRef(onMapClick);
@@ -253,6 +258,7 @@ export function InteractiveTripMap({
 
     layer.clearLayers();
     markerByIdRef.current.clear();
+    prevSelectedIdRef.current = null;
 
     if (visibleMarkers.length === 0) {
       lastBoundsRef.current = null;
@@ -261,8 +267,9 @@ export function InteractiveTripMap({
     }
 
     const bounds = L.latLngBounds([]);
+    const currentSelected = selectedEntityIdRef.current;
     for (const m of visibleMarkers) {
-      const isSelected = m.id === selectedEntityId;
+      const isSelected = m.id === currentSelected;
       const marker = L.marker([m.lat, m.lng], {
         icon: createSvgDivIcon(MARKER_COLORS[m.kind], isSelected),
         zIndexOffset: isSelected ? 500 : 0,
@@ -272,22 +279,46 @@ export function InteractiveTripMap({
       marker.on('click', () => {
         onSelectRef.current?.(m.id);
       });
-      markerByIdRef.current.set(m.id, marker);
+      markerByIdRef.current.set(m.id, { marker, kind: m.kind });
       bounds.extend([m.lat, m.lng]);
     }
     lastBoundsRef.current = bounds;
 
-    if (selectedEntityId) {
-      const selectedMarker = markerByIdRef.current.get(selectedEntityId);
-      if (selectedMarker) {
-        map.panTo(selectedMarker.getLatLng(), { animate: true });
-        selectedMarker.openPopup();
-        return;
-      }
+    if (currentSelected && markerByIdRef.current.has(currentSelected)) {
+      const entry = markerByIdRef.current.get(currentSelected)!;
+      prevSelectedIdRef.current = currentSelected;
+      map.panTo(entry.marker.getLatLng(), { animate: true });
+      entry.marker.openPopup();
+      return;
     }
 
     map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
-  }, [online, visibleMarkers, selectedEntityId]);
+  }, [online, visibleMarkers]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!online || !map) return;
+
+    const prevId = prevSelectedIdRef.current;
+    if (prevId && prevId !== selectedEntityId) {
+      const prevEntry = markerByIdRef.current.get(prevId);
+      if (prevEntry) {
+        prevEntry.marker.setIcon(createSvgDivIcon(MARKER_COLORS[prevEntry.kind], false));
+        prevEntry.marker.setZIndexOffset(0);
+      }
+    }
+
+    if (selectedEntityId) {
+      const nextEntry = markerByIdRef.current.get(selectedEntityId);
+      if (nextEntry) {
+        nextEntry.marker.setIcon(createSvgDivIcon(MARKER_COLORS[nextEntry.kind], true));
+        nextEntry.marker.setZIndexOffset(500);
+        map.panTo(nextEntry.marker.getLatLng(), { animate: true });
+        nextEntry.marker.openPopup();
+      }
+    }
+    prevSelectedIdRef.current = selectedEntityId;
+  }, [online, selectedEntityId]);
 
   if (!online) {
     return (
