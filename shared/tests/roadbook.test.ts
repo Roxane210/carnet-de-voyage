@@ -277,6 +277,8 @@ describe('groupRoadbookByDay', () => {
       lng: 9.19,
       maps_url: null,
       status: 'planned',
+      booking_ref: null,
+      provider: null,
       sort_order: 0,
       notes: null,
     };
@@ -443,6 +445,8 @@ describe('groupRoadbookByDay', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      booking_ref: null,
+      provider: null,
       sort_order: 2,
       notes: null,
     };
@@ -460,5 +464,91 @@ describe('groupRoadbookByDay', () => {
     expect(grouped.days[0]?.city).toBeNull();
     // Pas de checkout émis le 2026-07-10 car check_out < check_in
     expect(grouped.days[0]?.entries.some((e) => e.kind === 'accommodation_checkout')).toBe(false);
+  });
+
+  it('gère les spectacles/visites confirmés ou annulés avec booking_ref, provider et budget lié', () => {
+    const trip: Trip = {
+      ...BASE_META,
+      id: TRIP_ID,
+      title: 'Spectacles Milan',
+      start_date: '2026-07-10',
+      end_date: '2026-07-11',
+      notes: null,
+      day_cities: {},
+    };
+
+    const showConfirmed: PlaceActivity = {
+      ...BASE_META,
+      id: '66666666-6666-4666-8666-666666666681',
+      trip_id: TRIP_ID,
+      day_date: '2026-07-10',
+      start_local_time: '20:00',
+      title: 'Opéra Teatro alla Scala',
+      category: 'show',
+      description: 'Loge 12',
+      address: 'Via Filodrammatici 2, Milano',
+      lat: 45.4676,
+      lng: 9.1896,
+      maps_url: null,
+      status: 'confirmed',
+      booking_ref: 'SCALA-8821',
+      provider: 'Teatro alla Scala',
+      sort_order: 0,
+      notes: null,
+    };
+
+    const showCancelled: PlaceActivity = {
+      ...showConfirmed,
+      id: '66666666-6666-4666-8666-666666666682',
+      title: 'Concert annulé',
+      status: 'cancelled',
+      booking_ref: 'ANN-99',
+    };
+
+    const budgetShowConfirmed: BudgetItem = {
+      ...BASE_META,
+      id: '44444444-4444-4444-8444-444444444481',
+      trip_id: TRIP_ID,
+      category: 'activity',
+      label: 'Opéra Teatro alla Scala',
+      planned_eur_cents: 18000,
+      actual_eur_cents: 18000,
+      expense_date: '2026-07-10',
+      linked_entity_type: 'places_activities',
+      linked_entity_id: showConfirmed.id,
+      notes: null,
+    };
+
+    const budgetShowCancelled: BudgetItem = {
+      ...budgetShowConfirmed,
+      id: '44444444-4444-4444-8444-444444444482',
+      label: 'Concert annulé',
+      planned_eur_cents: 9500,
+      actual_eur_cents: 9500,
+      linked_entity_id: showCancelled.id,
+    };
+
+    const grouped = groupRoadbookByDay(
+      trip,
+      [],
+      [],
+      [],
+      [showConfirmed, showCancelled],
+    );
+    expect(grouped.days[0]?.entries).toHaveLength(1);
+    const first = grouped.days[0]?.entries[0];
+    expect(first?.kind).toBe('place');
+    if (first?.kind === 'place') {
+      expect(first.place.category).toBe('show');
+      expect(first.place.booking_ref).toBe('SCALA-8821');
+      expect(first.place.provider).toBe('Teatro alla Scala');
+      expect(first.place.status).toBe('confirmed');
+    }
+
+    const totals = computeTripTotals([], [budgetShowConfirmed, budgetShowCancelled], {
+      places: [showConfirmed, showCancelled],
+    });
+    expect(totals.actualEurCents).toBe(18000);
+    expect(totals.plannedEurCents).toBe(18000);
   });
 });

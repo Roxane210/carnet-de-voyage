@@ -37,13 +37,14 @@ export const BUDGET_CATEGORIES = [
 
 export const PLACE_CATEGORIES = [
   'sight',
+  'show',
   'restaurant',
   'activity',
   'note',
   'other',
 ] as const;
 
-export const PLACE_STATUSES = ['planned', 'idea', 'done'] as const;
+export const PLACE_STATUSES = ['planned', 'confirmed', 'idea', 'done', 'cancelled'] as const;
 
 export const ACCOMMODATION_TYPES = [
   'hotel',
@@ -201,6 +202,8 @@ export const PlaceActivitySchema = SyncMetadataSchema.extend({
   lng: z.number().min(-180).max(180).nullable(),
   maps_url: z.string().nullable(),
   status: PlaceStatusSchema,
+  booking_ref: z.string().nullable().default(null),
+  provider: z.string().nullable().default(null),
   sort_order: z.number().int().min(0).default(0),
   notes: z.string().nullable(),
 });

@@ -186,6 +186,7 @@ export function deriveAccommodationPairs(
 export interface ComputeTripTotalsOptions {
   accommodations?: readonly Accommodation[];
   bookings?: readonly Booking[];
+  places?: readonly PlaceActivity[];
 }
 
 export function computeTripTotals(
@@ -210,6 +211,13 @@ export function computeTripTotals(
     for (const bk of options.bookings) {
       if (bk.deleted_at !== null || bk.status === 'cancelled') {
         cancelledEntityIds.add(bk.id);
+      }
+    }
+  }
+  if (options?.places) {
+    for (const pl of options.places) {
+      if (pl.deleted_at !== null || pl.status === 'cancelled') {
+        cancelledEntityIds.add(pl.id);
       }
     }
   }
@@ -460,7 +468,7 @@ export function groupRoadbookByDay(
 
   const unscheduledIdeas: PlaceActivity[] = [];
   for (const place of places) {
-    if (place.deleted_at !== null) {
+    if (place.deleted_at !== null || place.status === 'cancelled') {
       continue;
     }
     if (place.day_date === null) {
