@@ -253,6 +253,8 @@ export class MockRepository implements DataRepository {
       lng: input.lng,
       maps_url: input.maps_url,
       status: input.status,
+      booking_ref: input.booking_ref !== undefined ? input.booking_ref : (existing?.booking_ref ?? null),
+      provider: input.provider !== undefined ? input.provider : (existing?.provider ?? null),
       sort_order: input.sort_order ?? existing?.sort_order ?? 0,
       notes: input.notes,
     };

@@ -302,7 +302,12 @@ export class OfflineSyncRepository implements DataRepository {
         .map((b) => ({ ...b, status: b.status ?? 'confirmed' })),
       places: places
         .filter((p) => p.deleted_at === null)
-        .map((p) => ({ ...p, sort_order: p.sort_order ?? 0 })),
+        .map((p) => ({
+          ...p,
+          booking_ref: p.booking_ref ?? null,
+          provider: p.provider ?? null,
+          sort_order: p.sort_order ?? 0,
+        })),
       budgetItems: budgetItems.filter((b) => b.deleted_at === null),
       attachments: attachments.filter((att) => att.deleted_at === null),
     };
@@ -430,6 +435,8 @@ export class OfflineSyncRepository implements DataRepository {
       lng: input.lng,
       maps_url: input.maps_url,
       status: input.status,
+      booking_ref: input.booking_ref !== undefined ? input.booking_ref : (existing?.booking_ref ?? null),
+      provider: input.provider !== undefined ? input.provider : (existing?.provider ?? null),
       sort_order: input.sort_order ?? existing?.sort_order ?? 0,
       notes: input.notes,
     }));

@@ -142,6 +142,8 @@ export interface SavePlaceActivityInput {
   lng: number | null;
   maps_url: string | null;
   status: PlaceStatus;
+  booking_ref?: string | null;
+  provider?: string | null;
   sort_order?: number;
   notes: string | null;
 }

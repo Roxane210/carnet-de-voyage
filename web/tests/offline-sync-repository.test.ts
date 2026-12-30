@@ -229,6 +229,8 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      booking_ref: null,
+      provider: null,
       sort_order: 0,
       notes: null,
     });
@@ -843,6 +845,8 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      booking_ref: null,
+      provider: null,
       sort_order: 0,
       notes: null,
     });
@@ -861,6 +865,8 @@ describe('OfflineSyncRepository', () => {
       lng: null,
       maps_url: null,
       status: 'planned',
+      booking_ref: null,
+      provider: null,
       sort_order: 0,
       notes: null,
     });
@@ -986,6 +992,8 @@ describe('OfflineSyncRepository', () => {
     expect(bundle?.accommodations[0]?.status).toBe('confirmed');
     expect(bundle?.bookings[0]?.status).toBe('confirmed');
     expect(bundle?.places[0]?.sort_order).toBe(0);
+    expect(bundle?.places[0]?.booking_ref).toBeNull();
+    expect(bundle?.places[0]?.provider).toBeNull();
 
     // Sauvegarde sans préciser les champs optionnels conserve les valeurs existantes / défauts
     await repo.saveTrip({
@@ -1038,13 +1046,15 @@ describe('OfflineSyncRepository', () => {
       day_date: '2026-08-01',
       start_local_time: null,
       title: 'Legacy Place Updated',
-      category: 'sight',
+      category: 'show',
       description: null,
       address: null,
       lat: null,
       lng: null,
       maps_url: null,
-      status: 'planned',
+      status: 'confirmed',
+      booking_ref: 'SHOW-LEGACY',
+      provider: 'Opéra',
       notes: null,
     });
 
@@ -1052,6 +1062,8 @@ describe('OfflineSyncRepository', () => {
     expect(updated?.accommodations[0]?.status).toBe('confirmed');
     expect(updated?.bookings[0]?.status).toBe('confirmed');
     expect(updated?.places[0]?.sort_order).toBe(0);
+    expect(updated?.places[0]?.booking_ref).toBe('SHOW-LEGACY');
+    expect(updated?.places[0]?.provider).toBe('Opéra');
 
     onlineSpy.mockRestore();
   });
