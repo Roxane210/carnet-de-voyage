@@ -7,7 +7,10 @@ import {
   isValidCoordinates,
   mapTransportModeToGoogle,
   parseGoogleMapsCoordinates,
+  sanitizeHttpUrl,
 } from '../src/maps-links.js';
+import { deriveAccommodationPairs } from '../src/roadbook.js';
+import type { Accommodation, AccommodationLeg } from '../src/models.js';
 
 describe('isValidCoordinates & formatLocationParam', () => {
   it('valide les bornes géographiques', () => {
@@ -91,6 +94,72 @@ describe('Générateurs de liens Google Maps', () => {
       address: 'Via Filodrammatici 2, Milano',
     });
     expect(new URL(malformed).searchParams.get('query')).toBe('Via Filodrammatici 2, Milano');
+  });
+
+  it('sanitizeHttpUrl bloque les schémas dangereux et protège deriveAccommodationPairs', () => {
+    expect(sanitizeHttpUrl('https://www.google.com/maps/dir/?api=1')).toBe(
+      'https://www.google.com/maps/dir/?api=1',
+    );
+    expect(sanitizeHttpUrl('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000');
+    expect(sanitizeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeHttpUrl('data:text/html,<script>')).toBeNull();
+    expect(sanitizeHttpUrl('not-a-url')).toBeNull();
+
+    const meta = {
+      version: 1,
+      server_seq: 1,
+      updated_at: '2026-12-30T10:00:00.000Z',
+      updated_by_device: 'PC',
+      deleted_at: null,
+    };
+    const tripId = '11111111-1111-4111-8111-111111111111';
+    const acc1: Accommodation = {
+      ...meta,
+      id: '22222222-2222-4222-8222-222222222221',
+      trip_id: tripId,
+      name: 'Milan',
+      city: 'Milan',
+      accommodation_type: 'hotel',
+      status: 'confirmed',
+      address: null,
+      lat: 45.46,
+      lng: 9.19,
+      maps_url: null,
+      check_in_date: '2026-07-10',
+      check_in_time: null,
+      check_out_date: '2026-07-12',
+      check_out_time: null,
+      booking_ref: null,
+      provider: null,
+      phone: null,
+      notes: null,
+      sort_order: 0,
+    };
+    const acc2: Accommodation = {
+      ...acc1,
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Côme',
+      city: 'Côme',
+      check_in_date: '2026-07-12',
+      check_out_date: '2026-07-14',
+      sort_order: 1,
+    };
+    const badLeg: AccommodationLeg = {
+      ...meta,
+      id: '33333333-3333-4333-8333-333333333331',
+      trip_id: tripId,
+      from_accommodation_id: acc1.id,
+      to_accommodation_id: acc2.id,
+      travel_date: '2026-07-12',
+      transport_mode: 'car',
+      distance_km: 50,
+      duration_minutes: 45,
+      maps_directions_url: 'javascript:alert(1)',
+      notes: null,
+    };
+
+    const pairs = deriveAccommodationPairs([acc1, acc2], [badLeg]);
+    expect(pairs[0]?.directionsUrl).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\//);
   });
 });
 

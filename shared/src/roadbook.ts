@@ -1,4 +1,4 @@
-import { buildGoogleMapsDirectionsUrl } from './maps-links.js';
+import { buildGoogleMapsDirectionsUrl, sanitizeHttpUrl } from './maps-links.js';
 import {
   BUDGET_CATEGORIES,
   type Accommodation,
@@ -161,7 +161,7 @@ export function deriveAccommodationPairs(
     const effectiveTravelDate = leg ? leg.travel_date : defaultTravelDate;
     const gapNights = diffLocalDatesDays(from.check_out_date, to.check_in_date);
     const directionsUrl =
-      leg?.maps_directions_url?.trim() ||
+      sanitizeHttpUrl(leg?.maps_directions_url) ??
       buildGoogleMapsDirectionsUrl(from, to, leg?.transport_mode ?? 'car');
     const status =
       leg !== null && leg.distance_km !== null && leg.duration_minutes !== null

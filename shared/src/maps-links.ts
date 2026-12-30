@@ -86,19 +86,28 @@ export function buildGoogleMapsPoiSearchUrl(query: string, location: MapsLocatio
   return url.toString();
 }
 
+export function sanitizeHttpUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return trimmed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function buildGoogleMapsPlaceUrl(
   place: MapsLocationInput & { maps_url?: string | null },
 ): string {
-  const existingUrl = place.maps_url?.trim();
-  if (existingUrl) {
-    try {
-      const parsed = new URL(existingUrl);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return existingUrl;
-      }
-    } catch {
-      // Fallback vers la génération d'URL de recherche
-    }
+  const safeUrl = sanitizeHttpUrl(place.maps_url);
+  if (safeUrl) {
+    return safeUrl;
   }
   const url = new URL('https://www.google.com/maps/search/');
   url.searchParams.set('api', '1');
