@@ -569,4 +569,66 @@ describe('sync-service', () => {
     expect(syncedShow?.provider).toBe('Billetterie Officielle');
     expect(syncedShow?.status).toBe('confirmed');
   });
+
+  it('migre directement une base v1.1 vers v1.2 avec backup pre-migration-003_v1_2_place_bookings', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdr-mig-v11-'));
+    tempDirs.push(dir);
+    const dbPath = path.join(dir, 'voyage.db');
+
+    const v11Db = new Database(dbPath);
+    v11Db.exec(`
+      CREATE TABLE schema_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+      CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      INSERT INTO sync_meta (key, value) VALUES ('server_seq', 1);
+      INSERT INTO schema_migrations (id, applied_at) VALUES ('001_initial', '2026-12-27T00:00:00.000Z');
+      INSERT INTO schema_migrations (id, applied_at) VALUES ('002_v1_1_planning', '2026-12-29T00:00:00.000Z');
+      CREATE TABLE trips (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, title TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL, notes TEXT, day_cities TEXT NOT NULL DEFAULT '{}');
+      CREATE TABLE accommodations (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, name TEXT NOT NULL, city TEXT, accommodation_type TEXT NOT NULL DEFAULT 'hotel', status TEXT NOT NULL DEFAULT 'confirmed', address TEXT, lat REAL, lng REAL, maps_url TEXT, check_in_date TEXT NOT NULL, check_in_time TEXT, check_out_date TEXT NOT NULL, check_out_time TEXT, booking_ref TEXT, provider TEXT, phone TEXT, notes TEXT, sort_order INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE accommodation_legs (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, from_accommodation_id TEXT NOT NULL, to_accommodation_id TEXT NOT NULL, travel_date TEXT NOT NULL, transport_mode TEXT NOT NULL, distance_km REAL, duration_minutes INTEGER, maps_directions_url TEXT, notes TEXT);
+      CREATE TABLE bookings (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'confirmed', title TEXT NOT NULL, provider TEXT, booking_ref TEXT, start_local_datetime TEXT NOT NULL, start_timezone TEXT, end_local_datetime TEXT, end_timezone TEXT, departure_location TEXT, arrival_location TEXT, address TEXT, lat REAL, lng REAL, maps_url TEXT, notes TEXT);
+      CREATE TABLE places_activities (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, day_date TEXT, start_local_time TEXT, title TEXT NOT NULL, category TEXT NOT NULL, description TEXT, address TEXT, lat REAL, lng REAL, maps_url TEXT, status TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, notes TEXT);
+      CREATE TABLE budget_items (id TEXT PRIMARY KEY, version INTEGER NOT NULL, server_seq INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by_device TEXT NOT NULL, deleted_at TEXT, trip_id TEXT NOT NULL, category TEXT NOT NULL, label TEXT NOT NULL, planned_eur_cents INTEGER NOT NULL DEFAULT 0, actual_eur_cents INTEGER NOT NULL DEFAULT 0, expense_date TEXT, linked_entity_type TEXT, linked_entity_id TEXT, notes TEXT);
+      CREATE TABLE attachments (id TEXT PRIMARY KEY, trip_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, filename TEXT NOT NULL, mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, storage_path TEXT NOT NULL, server_seq INTEGER NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
+      INSERT INTO trips VALUES ('${TRIP_ID}', 1, 1, '2026-12-29T10:00:00.000Z', 'PC', NULL, 'Voyage v1.1', '2026-07-10', '2026-07-12', NULL, '{}');
+    `);
+    v11Db.close();
+
+    const migrated = openDatabase(dbPath, dir);
+    dbs.push(migrated);
+
+    const backups = fs.readdirSync(path.join(dir, 'backups'));
+    expect(backups.some((f) => f.startsWith('pre-migration-003_v1_2_place_bookings-'))).toBe(true);
+
+    const has003 = migrated
+      .prepare("SELECT id FROM schema_migrations WHERE id = '003_v1_2_place_bookings'")
+      .get();
+    expect(has003).toBeTruthy();
+
+    const res = pushMutations(migrated, [
+      {
+        entity_type: 'places_activities',
+        entity_id: PLACE_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: {
+          trip_id: TRIP_ID,
+          day_date: '2026-07-10',
+          start_local_time: '21:00',
+          title: 'Spectacle v1.2',
+          category: 'show',
+          description: null,
+          address: null,
+          lat: null,
+          lng: null,
+          maps_url: null,
+          status: 'confirmed',
+          booking_ref: 'V12-REF',
+          provider: 'Billetterie',
+          sort_order: 0,
+          notes: null,
+        },
+      },
+    ]);
+    expect(res.results[0]?.status).toBe('APPLIED');
+  });
 });

@@ -77,9 +77,10 @@ export function registerAttachmentRoutes(
           request.params.attachmentId,
         );
         reply.header('Content-Type', attachment.mime_type);
+        const safeAscii = attachment.filename.replace(/["\\\r\n]/g, '_');
         reply.header(
           'Content-Disposition',
-          `inline; filename="${encodeURIComponent(attachment.filename)}"`,
+          `inline; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
         );
         return reply.send(fs.createReadStream(filePath));
       } catch (err) {
