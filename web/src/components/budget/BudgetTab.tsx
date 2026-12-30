@@ -41,11 +41,13 @@ export function BudgetTab({ repository, bundle }: BudgetTabProps) {
   const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
     accommodations: bundle.accommodations,
     bookings: bundle.bookings,
+    places: bundle.places,
   });
 
   const cancelledEntityIds = new Set<string>([
     ...bundle.accommodations.filter((a) => a.status === 'cancelled').map((a) => a.id),
     ...bundle.bookings.filter((b) => b.status === 'cancelled').map((b) => b.id),
+    ...bundle.places.filter((p) => p.status === 'cancelled').map((p) => p.id),
   ]);
 
   const handleQuickAdd = async (e: FormEvent) => {

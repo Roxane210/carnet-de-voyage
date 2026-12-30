@@ -68,6 +68,7 @@ export function TripLayoutPage({ repository, tripId, onBack }: TripLayoutPagePro
   const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
     accommodations: bundle.accommodations,
     bookings: bundle.bookings,
+    places: bundle.places,
   });
 
   return (

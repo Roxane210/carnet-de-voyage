@@ -101,6 +101,7 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
   }
 
   for (const pl of bundle.places) {
+    if (pl.deleted_at !== null || pl.status === 'cancelled') continue;
     if (pl.lat === null || pl.lng === null) {
       unlocated.push({
         kind: 'place',
@@ -192,7 +193,9 @@ export function MapAndPoiTab({ repository, bundle }: MapAndPoiTabProps) {
     setAddingPoi(false);
   };
 
-  const unscheduledIdeas = bundle.places.filter((p) => p.day_date === null);
+  const unscheduledIdeas = bundle.places.filter(
+    (p) => p.day_date === null && p.status !== 'cancelled',
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

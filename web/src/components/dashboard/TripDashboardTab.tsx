@@ -66,6 +66,7 @@ export function TripDashboardTab({
   const totals = computeTripTotals(bundle.accommodationLegs, bundle.budgetItems, {
     accommodations: bundle.accommodations,
     bookings: bundle.bookings,
+    places: bundle.places,
   });
 
   const activeAccommodations = bundle.accommodations.filter((a) => a.status !== 'cancelled');

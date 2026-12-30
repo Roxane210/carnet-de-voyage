@@ -157,7 +157,7 @@ export function InteractiveTripMap({
     }
 
     for (const pl of bundle.places) {
-      if (pl.deleted_at !== null) continue;
+      if (pl.deleted_at !== null || pl.status === 'cancelled') continue;
       if (pl.lat === null || pl.lng === null) continue;
       list.push({
         id: pl.id,
