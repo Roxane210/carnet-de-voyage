@@ -3,6 +3,14 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.0] - 2026-12-30
+
+### Ajouté
+- **Pièces jointes PDF / Photos partout dans le Roadbook :** chaque carte du Roadbook (hébergements, transports/locations, spectacles et visites) dispose du bouton direct `+ PDF / Photo`, et le tiroir de création/édition permet désormais de joindre des PDF/photos dès la création ou en modification pour tous les types de fiches.
+- **Spectacles / Visites complets dans le Roadbook :** création directe d'un spectacle (`show`) ou d'une visite avec catégorie, statut (`Planifié`, `Confirmé / Réservé`, `Idée POI`, `Fait`, `Annulé`), numéro de réservation / billet (`booking_ref`), billetterie / organisateur (`provider`), coût (€) lié au Budget et pièces jointes.
+- **Onglet Réservations enrichi (« Spectacles / Visites ») :** nouveau filtre `Spectacles / Visites`, bouton `+ Spectacle / Visite`, et édition/annulation/réactivation/suppression/PDF disponibles sur 100 % des réservations (hébergements, transports, locations, billets, spectacles et visites).
+- **Migration SQLite `003_v1_2_place_bookings`** automatique avec sauvegarde pré-migration `VACUUM INTO` ajoutant `booking_ref` et `provider` à `places_activities`.
+
 ## [1.1.2] - 2026-12-30
 
 ### Corrigé
