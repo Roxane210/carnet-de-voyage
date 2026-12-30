@@ -29,8 +29,13 @@ import {
   PLACE_STATUS_LABELS,
   RESERVATION_STATUS_LABELS,
   centsToInputValue,
-  parseEurToCents,
 } from '../../utils/format.js';
+import {
+  defaultBudgetCategoryForBooking,
+  defaultBudgetCategoryForPlace,
+  parseOptionalEurInput,
+  saveLinkedBudgetCost,
+} from '../../utils/linked-budget.js';
 import { AttachmentUploadButton } from '../bookings/AttachmentUploadButton.js';
 
 export type DrawerTarget =
@@ -69,12 +74,6 @@ interface ItemFormDrawerProps {
   attachments?: Attachment[];
   onOpenAttachment?: (attachment: Attachment) => void;
   onClose: () => void;
-}
-
-function budgetCategoryForBooking(type: BookingType): BudgetCategory {
-  if (type === 'car_rental' || type === 'other_rental') return 'rental';
-  if (type === 'ticket') return 'activity';
-  return 'transport';
 }
 
 export function ItemFormDrawer({
@@ -280,31 +279,28 @@ export function ItemFormDrawer({
     category: BudgetCategory,
     label: string,
     expenseDate: string | null,
+    plannedCents: number,
+    actualCents: number,
   ) => {
-    const plannedCents = parseEurToCents(plannedEur);
-    const actualCents = parseEurToCents(actualEur);
-
-    if (plannedCents === 0 && actualCents === 0) {
-      if (savedBudgetIdRef.current) {
-        await repository.deleteBudgetItem(savedBudgetIdRef.current);
-        savedBudgetIdRef.current = undefined;
-      }
-      return;
-    }
-
-    const savedBudget = await repository.saveBudgetItem({
-      id: savedBudgetIdRef.current,
-      trip_id: tripId,
+    const existingIds = [
+      ...(savedBudgetIdRef.current ? [savedBudgetIdRef.current] : []),
+      ...resolvedBudgets
+        .map((b) => b.id)
+        .filter((id) => id !== savedBudgetIdRef.current),
+    ];
+    const savedBudget = await saveLinkedBudgetCost(repository, {
+      tripId,
+      entityType,
+      entityId,
+      existingBudgetIds: existingIds,
       category,
       label,
-      planned_eur_cents: plannedCents > 0 ? plannedCents : actualCents,
-      actual_eur_cents: actualCents,
-      expense_date: expenseDate,
-      linked_entity_type: entityType,
-      linked_entity_id: entityId,
+      plannedEurCents: plannedCents,
+      actualEurCents: actualCents,
+      expenseDate,
       notes: primaryBudget?.notes ?? null,
     });
-    savedBudgetIdRef.current = savedBudget.id;
+    savedBudgetIdRef.current = savedBudget?.id;
   };
 
   const flushPendingAttachments = async (
@@ -355,6 +351,17 @@ export function ItemFormDrawer({
       return;
     }
 
+    const parsedActualCost = parseOptionalEurInput(actualEur);
+    if (!parsedActualCost.valid) {
+      setFormError(parsedActualCost.error);
+      return;
+    }
+    const parsedPlannedCost = parseOptionalEurInput(plannedEur);
+    if (!parsedPlannedCost.valid) {
+      setFormError(parsedPlannedCost.error);
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (activeKind === 'accommodation') {
@@ -393,6 +400,8 @@ export function ItemFormDrawer({
           'accommodation',
           saved.name,
           saved.check_in_date,
+          parsedPlannedCost.cents,
+          parsedActualCost.cents,
         );
         if (!(await flushPendingAttachments('accommodations', saved.id))) {
           return;
@@ -432,9 +441,11 @@ export function ItemFormDrawer({
         await syncLinkedBudget(
           'bookings',
           saved.id,
-          budgetCategoryForBooking(saved.type),
+          defaultBudgetCategoryForBooking(saved.type),
           saved.title,
           saved.start_local_datetime.slice(0, 10),
+          parsedPlannedCost.cents,
+          parsedActualCost.cents,
         );
         if (!(await flushPendingAttachments('bookings', saved.id))) {
           return;
@@ -462,9 +473,11 @@ export function ItemFormDrawer({
         await syncLinkedBudget(
           'places_activities',
           saved.id,
-          placeCategory === 'restaurant' ? 'food' : 'activity',
+          defaultBudgetCategoryForPlace(placeCategory),
           saved.title,
           saved.day_date,
+          parsedPlannedCost.cents,
+          parsedActualCost.cents,
         );
         if (!(await flushPendingAttachments('places_activities', saved.id))) {
           return;
