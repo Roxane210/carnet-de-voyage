@@ -113,6 +113,8 @@ const TABLE_COLUMNS: Record<SyncEntityType, readonly string[]> = {
     'lng',
     'maps_url',
     'status',
+    'booking_ref',
+    'provider',
     'sort_order',
     'notes',
   ],

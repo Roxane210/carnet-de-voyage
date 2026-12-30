@@ -530,5 +530,43 @@ describe('sync-service', () => {
     }
     const zipBuffer = Buffer.concat(chunks);
     expect(zipBuffer.subarray(0, 2).toString('utf8')).toBe('PK');
+
+    // Vérifier migration 003 et synchronisation de spectacle avec booking_ref + provider
+    const has003 = migrated
+      .prepare("SELECT id FROM schema_migrations WHERE id = '003_v1_2_place_bookings'")
+      .get();
+    expect(has003).toBeTruthy();
+
+    const showPush = pushMutations(migrated, [
+      {
+        entity_type: 'places_activities',
+        entity_id: PLACE_ID,
+        base_version: 0,
+        device_label: 'PC',
+        payload: {
+          trip_id: TRIP_ID,
+          day_date: '2026-07-10',
+          start_local_time: '20:30',
+          title: 'Concert Symphonique',
+          category: 'show',
+          description: 'Salle Pleyel',
+          address: null,
+          lat: null,
+          lng: null,
+          maps_url: null,
+          status: 'confirmed',
+          booking_ref: 'SHOW-2026',
+          provider: 'Billetterie Officielle',
+          sort_order: 0,
+          notes: null,
+        },
+      },
+    ]);
+    expect(showPush.results[0]?.status).toBe('APPLIED');
+    const syncedShow = getChangesSince(migrated, 0).changes.places_activities[0];
+    expect(syncedShow?.category).toBe('show');
+    expect(syncedShow?.booking_ref).toBe('SHOW-2026');
+    expect(syncedShow?.provider).toBe('Billetterie Officielle');
+    expect(syncedShow?.status).toBe('confirmed');
   });
 });

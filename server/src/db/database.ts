@@ -130,6 +130,31 @@ function applyMigrations(db: SqliteDb, backupsDir: string, allowPreBackup: boole
     });
     apply002();
   }
+
+  const migration003 = '003_v1_2_place_bookings';
+  const has003 = Boolean(
+    db.prepare('SELECT id FROM schema_migrations WHERE id = ?').get(migration003),
+  );
+  if (!has003) {
+    if (allowPreBackup && has002) {
+      const preBackupPath = path.join(
+        backupsDir,
+        `pre-migration-${migration003}-${formatBackupTimestamp()}.db`,
+      );
+      db.exec(`VACUUM INTO '${escapeSqliteString(preBackupPath)}'`);
+    }
+
+    const apply003 = db.transaction(() => {
+      addColumnIfMissing(db, 'places_activities', 'booking_ref', 'TEXT');
+      addColumnIfMissing(db, 'places_activities', 'provider', 'TEXT');
+
+      db.prepare('INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)').run(
+        migration003,
+        new Date().toISOString(),
+      );
+    });
+    apply003();
+  }
 }
 
 export function getCurrentServerSeq(db: SqliteDb): number {

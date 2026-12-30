@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS places_activities (
   lng REAL,
   maps_url TEXT,
   status TEXT NOT NULL,
+  booking_ref TEXT,
+  provider TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   notes TEXT
 );
