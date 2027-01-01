@@ -21,6 +21,7 @@ interface InteractiveTripMapProps {
   bundle: TripBundle;
   filterDayDate?: string | null;
   selectedEntityId?: string | null;
+  markerNumbers?: ReadonlyMap<string, number>;
   onSelectEntity?: (entityId: string) => void;
   onMapClick?: (lat: number, lng: number) => void;
   height?: number;
@@ -28,12 +29,29 @@ interface InteractiveTripMapProps {
 }
 
 const MARKER_COLORS: Record<TripMapMarker['kind'], string> = {
-  accommodation: '#0f4c5c',
-  booking: '#c8551f',
-  place: '#1f7a4c',
+  accommodation: '#0f5c6e',
+  booking: '#2b5ea7',
+  place: '#157a49',
 };
 
-function createSvgDivIcon(color: string, highlighted: boolean): L.DivIcon {
+function createSvgDivIcon(color: string, highlighted: boolean, stepNumber?: number): L.DivIcon {
+  if (stepNumber !== undefined) {
+    const size = highlighted ? 38 : 30;
+    const r = highlighted ? 15.5 : 12.5;
+    const center = size / 2;
+    const stroke = highlighted ? '#f59e0b' : '#ffffff';
+    const strokeWidth = highlighted ? 3.5 : 2.5;
+    const fontSize = highlighted ? 13 : 12;
+    const html = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${center}" cy="${center}" r="${r}" fill="${color}" stroke="${stroke}" stroke-width="${strokeWidth}"/><text x="${center}" y="${center + 4.5}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700" fill="#ffffff">${stepNumber}</text></svg>`;
+    return L.divIcon({
+      className: highlighted ? 'cdr-map-pin cdr-map-pin--active' : 'cdr-map-pin',
+      html,
+      iconSize: [size, size],
+      iconAnchor: [Math.round(center), Math.round(center)],
+      popupAnchor: [0, -Math.round(r + 2)],
+    });
+  }
+
   const size = highlighted ? 34 : 28;
   const h = highlighted ? 44 : 36;
   const stroke = highlighted ? '#f59e0b' : '#ffffff';
@@ -77,6 +95,7 @@ export function InteractiveTripMap({
   bundle,
   filterDayDate = null,
   selectedEntityId = null,
+  markerNumbers,
   onSelectEntity,
   onMapClick,
   height = 420,
@@ -85,9 +104,11 @@ export function InteractiveTripMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const markerByIdRef = useRef<Map<string, { marker: L.Marker; kind: TripMapMarker['kind'] }>>(
-    new Map(),
-  );
+  const markerByIdRef = useRef<
+    Map<string, { marker: L.Marker; kind: TripMapMarker['kind']; stepNumber?: number }>
+  >(new Map());
+  const markerNumbersRef = useRef<ReadonlyMap<string, number> | undefined>(markerNumbers);
+  markerNumbersRef.current = markerNumbers;
   const selectedEntityIdRef = useRef<string | null>(selectedEntityId);
   const prevSelectedIdRef = useRef<string | null>(null);
   selectedEntityIdRef.current = selectedEntityId;
@@ -270,8 +291,9 @@ export function InteractiveTripMap({
     const currentSelected = selectedEntityIdRef.current;
     for (const m of visibleMarkers) {
       const isSelected = m.id === currentSelected;
+      const stepNumber = markerNumbers?.get(m.id);
       const marker = L.marker([m.lat, m.lng], {
-        icon: createSvgDivIcon(MARKER_COLORS[m.kind], isSelected),
+        icon: createSvgDivIcon(MARKER_COLORS[m.kind], isSelected, stepNumber),
         zIndexOffset: isSelected ? 500 : 0,
       }).addTo(layer);
 
@@ -279,7 +301,7 @@ export function InteractiveTripMap({
       marker.on('click', () => {
         onSelectRef.current?.(m.id);
       });
-      markerByIdRef.current.set(m.id, { marker, kind: m.kind });
+      markerByIdRef.current.set(m.id, { marker, kind: m.kind, stepNumber });
       bounds.extend([m.lat, m.lng]);
     }
     lastBoundsRef.current = bounds;
@@ -293,7 +315,7 @@ export function InteractiveTripMap({
     }
 
     map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
-  }, [online, visibleMarkers]);
+  }, [markerNumbers, online, visibleMarkers]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -303,7 +325,13 @@ export function InteractiveTripMap({
     if (prevId && prevId !== selectedEntityId) {
       const prevEntry = markerByIdRef.current.get(prevId);
       if (prevEntry) {
-        prevEntry.marker.setIcon(createSvgDivIcon(MARKER_COLORS[prevEntry.kind], false));
+        prevEntry.marker.setIcon(
+          createSvgDivIcon(
+            MARKER_COLORS[prevEntry.kind],
+            false,
+            markerNumbersRef.current?.get(prevId) ?? prevEntry.stepNumber,
+          ),
+        );
         prevEntry.marker.setZIndexOffset(0);
       }
     }
@@ -311,7 +339,13 @@ export function InteractiveTripMap({
     if (selectedEntityId) {
       const nextEntry = markerByIdRef.current.get(selectedEntityId);
       if (nextEntry) {
-        nextEntry.marker.setIcon(createSvgDivIcon(MARKER_COLORS[nextEntry.kind], true));
+        nextEntry.marker.setIcon(
+          createSvgDivIcon(
+            MARKER_COLORS[nextEntry.kind],
+            true,
+            markerNumbersRef.current?.get(selectedEntityId) ?? nextEntry.stepNumber,
+          ),
+        );
         nextEntry.marker.setZIndexOffset(500);
         map.panTo(nextEntry.marker.getLatLng(), { animate: true });
         nextEntry.marker.openPopup();
@@ -328,37 +362,72 @@ export function InteractiveTripMap({
           <strong>Mode hors-ligne : repères ({visibleMarkers.length})</strong>
         </div>
         <div className="timeline-list">
-          {visibleMarkers.map((m) => (
-            <div
-              key={m.id}
-              className={`card ${selectedEntityId === m.id ? 'entry-card--selected' : ''}`}
-              style={{ padding: 10 }}
-              onClick={() => onSelectEntity?.(m.id)}
-            >
-              <strong>{m.label}</strong>
-              <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{m.subtitle}</div>
-              <a
-                className="btn btn--sm"
-                style={{ marginTop: 6 }}
-                href={m.mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+          {visibleMarkers.map((m) => {
+            const stepNumber = markerNumbers?.get(m.id);
+            return (
+              <div
+                key={m.id}
+                className={`card ${selectedEntityId === m.id ? 'entry-card--selected' : ''}`}
+                style={{ padding: 10 }}
+                onClick={() => onSelectEntity?.(m.id)}
               >
-                <ExternalLink size={13} />
-                Google Maps
-              </a>
-            </div>
-          ))}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {stepNumber !== undefined && (
+                    <span
+                      className={`timeline-pin timeline-pin--${m.kind}`}
+                      style={{ marginTop: 0 }}
+                    >
+                      {stepNumber}
+                    </span>
+                  )}
+                  <strong>{m.label}</strong>
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{m.subtitle}</div>
+                <a
+                  className="chip-btn"
+                  style={{ marginTop: 6, width: 'fit-content' }}
+                  href={m.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={13} />
+                  Google Maps
+                </a>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      ref={mapContainerRef}
-      style={{ width: '100%', height, borderRadius: 10, overflow: 'hidden' }}
-      aria-label={ariaLabel}
-    />
+    <div className="map-wrap">
+      <div
+        ref={mapContainerRef}
+        style={{
+          width: '100%',
+          height,
+          borderRadius: 12,
+          overflow: 'hidden',
+          border: '1px solid var(--border-strong)',
+        }}
+        aria-label={ariaLabel}
+      />
+      <div className="map-legend" aria-label="Légende de la carte">
+        <span className="map-legend__item">
+          <span className="map-legend__dot" style={{ background: MARKER_COLORS.accommodation }} />
+          Hébergement
+        </span>
+        <span className="map-legend__item">
+          <span className="map-legend__dot" style={{ background: MARKER_COLORS.booking }} />
+          Transport
+        </span>
+        <span className="map-legend__item">
+          <span className="map-legend__dot" style={{ background: MARKER_COLORS.place }} />
+          Visite
+        </span>
+      </div>
+    </div>
   );
 }

@@ -14,8 +14,8 @@ export default defineConfig({
         short_name: 'Carnet de Route',
         description:
           'Planification de voyages hors-ligne : roadbook, trajets entre hébergements, réservations, PDF et budget.',
-        theme_color: '#0f4c5c',
-        background_color: '#f7f5f0',
+        theme_color: '#0f5c6e',
+        background_color: '#f6f7f9',
         display: 'standalone',
         lang: 'fr',
         start_url: '/',

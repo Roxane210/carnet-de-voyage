@@ -80,7 +80,7 @@ export function StatusBar({
             type="button"
             className="status-bar__btn"
             onClick={onOpenConflicts}
-            style={{ background: 'var(--danger)', borderColor: 'transparent' }}
+            style={{ background: 'var(--danger-bg)', borderColor: 'transparent' }}
           >
             <AlertTriangle size={14} />
             Arbitrer ({syncState.conflictCount})

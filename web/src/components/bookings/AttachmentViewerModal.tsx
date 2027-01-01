@@ -25,6 +25,7 @@ export function AttachmentViewerModal({
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [scale, setScale] = useState(1.25);
@@ -77,24 +78,60 @@ export function AttachmentViewerModal({
 
   useEffect(() => {
     if (!blob || attachment.mime_type !== 'application/pdf') {
+      setPdfDoc(null);
       return;
     }
 
     let cancelled = false;
-    let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
+    let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
 
-    async function renderPdf() {
+    async function loadPdfDocument() {
       if (!blob) return;
       try {
         const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (cancelled) return;
         const task = pdfjsLib.getDocument({ data: bytes });
-        pdfDoc = await task.promise;
+        loadingTask = task;
+        const doc = await task.promise;
         if (cancelled) return;
 
-        setTotalPages(pdfDoc.numPages);
+        setError(null);
+        setTotalPages(doc.numPages);
+        setPageNumber(1);
+        setPdfDoc(doc);
+      } catch (err) {
+        if (!cancelled) {
+          setPdfDoc(null);
+          setError(err instanceof Error ? err.message : 'Impossible de charger ce PDF.');
+        }
+      }
+    }
+
+    void loadPdfDocument();
+    return () => {
+      cancelled = true;
+      setPdfDoc(null);
+      if (loadingTask) {
+        void loadingTask.destroy().catch(() => {});
+      }
+    };
+  }, [attachment.mime_type, blob]);
+
+  useEffect(() => {
+    if (!pdfDoc) {
+      return;
+    }
+
+    let cancelled = false;
+    let renderTask: pdfjsLib.RenderTask | null = null;
+
+    async function renderCurrentPage() {
+      if (!pdfDoc) return;
+      try {
         const safePage = Math.min(Math.max(1, pageNumber), pdfDoc.numPages);
         if (safePage !== pageNumber) {
           setPageNumber(safePage);
+          return;
         }
 
         const page = await pdfDoc.getPage(safePage);
@@ -106,22 +143,24 @@ export function AttachmentViewerModal({
         canvas.width = viewport.width;
         canvas.height = viewport.height;
 
-        await page.render({ canvas, viewport }).promise;
+        const task = page.render({ canvas, viewport });
+        renderTask = task;
+        await task.promise;
       } catch (err) {
-        if (!cancelled) {
+        const isCancelled =
+          cancelled || (err instanceof Error && err.name === 'RenderingCancelledException');
+        if (!isCancelled) {
           setError(err instanceof Error ? err.message : 'Impossible de rendre ce PDF.');
         }
       }
     }
 
-    void renderPdf();
+    void renderCurrentPage();
     return () => {
       cancelled = true;
-      if (pdfDoc) {
-        void pdfDoc.destroy();
-      }
+      renderTask?.cancel();
     };
-  }, [attachment.mime_type, blob, pageNumber, scale]);
+  }, [pdfDoc, pageNumber, scale]);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={attachment.filename}>

@@ -62,6 +62,13 @@ export function AccommodationLegCard({ repository, tripId, pair }: Accommodation
 
   return (
     <article className="card entry-card leg-card">
+      {pair.gapNights > 0 && (
+        <div className="leg-card__alert">
+          <AlertTriangle size={14} />
+          {pair.gapNights} nuit(s) intermédiaire(s) sans hébergement
+        </div>
+      )}
+
       <div className="entry-card__head">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -69,23 +76,17 @@ export function AccommodationLegCard({ repository, tripId, pair }: Accommodation
               <Route size={13} />
               Trajet hébergements
             </span>
-            {pair.gapNights > 0 && (
-              <span className="badge badge--warn">
-                <AlertTriangle size={13} />
-                {pair.gapNights} nuit(s) intermédiaire(s) sans hébergement
-              </span>
-            )}
           </div>
           <h4 style={{ margin: '6px 0 2px' }}>
             {pair.from.name} → {pair.to.name}
           </h4>
           {pair.status === 'filled' && pair.leg ? (
-            <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
+            <div className="leg-card__summary">
               {pair.leg.distance_km} km · {formatDuration(pair.leg.duration_minutes ?? 0)} ·{' '}
               {MODE_LABELS[pair.leg.transport_mode]}
             </div>
           ) : (
-            <div style={{ color: 'var(--warning)', fontWeight: 600, fontSize: '0.9rem' }}>
+            <div style={{ color: 'var(--warning)', fontWeight: 600, fontSize: '0.88rem' }}>
               Distance et durée à renseigner
             </div>
           )}
@@ -93,7 +94,7 @@ export function AccommodationLegCard({ repository, tripId, pair }: Accommodation
 
         <button
           type="button"
-          className="btn btn--sm"
+          className={`btn btn--sm ${pair.status === 'filled' ? '' : 'btn--brand'}`}
           onClick={() => {
             setTravelDate(pair.effectiveTravelDate);
             setMode(pair.leg?.transport_mode ?? 'car');
@@ -117,19 +118,19 @@ export function AccommodationLegCard({ repository, tripId, pair }: Accommodation
       </div>
 
       {pair.leg?.notes && (
-        <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
+        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
           {pair.leg.notes}
         </p>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div className="entry-card__actions">
         <a
-          className="btn btn--sm"
+          className="chip-btn"
           href={pair.directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
         >
-          <ExternalLink size={14} />
+          <ExternalLink size={13} />
           Ouvrir l&apos;itinéraire dans Google Maps
         </a>
       </div>

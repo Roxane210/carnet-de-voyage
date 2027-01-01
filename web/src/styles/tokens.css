@@ -1,35 +1,53 @@
 :root {
-  /* Palette éditoriale lisible en extérieur */
-  --bg: #f7f5f0;
-  --bg-subtle: #efeae0;
+  /* Palette éditoriale façon Wanderlog — lisible en extérieur (WCAG 2.2 AA) */
+  --bg: #f6f7f9;
+  --bg-subtle: #eceff3;
   --surface: #ffffff;
-  --surface-elevated: #fdfcf9;
-  --border: #dfd8ca;
-  --border-strong: #c6bca9;
+  --surface-elevated: #fafbfc;
+  --border: #e2e6ec;
+  --border-strong: #c4ccd6;
 
-  --ink: #1c242b;
-  --ink-secondary: #43505c;
-  --muted: #63707c;
+  --ink: #1a202c;
+  --ink-secondary: #434f60;
+  --muted: #5c6878;
 
-  --primary: #0f4c5c;
-  --primary-bg: #0f4c5c;
-  --primary-hover: #0b3a47;
-  --primary-soft: #e4f0f3;
+  /* Action principale Wanderlog */
+  --brand: #c93c27;
+  --brand-bg: #c93c27;
+  --brand-hover: #a9301e;
+  --brand-soft: #fdebe8;
+  --brand-ink-soft: #a9301e;
 
-  --accent: #c8551f;
-  --accent-bg: #c8551f;
-  --accent-soft: #fbece4;
+  --accent: #c93c27;
+  --accent-bg: #c93c27;
+  --accent-soft: #fdebe8;
 
-  --success: #1f7a4c;
-  --success-soft: #e5f5ec;
+  /* Catégories métier */
+  --primary: #0f5c6e;
+  --primary-bg: #0f5c6e;
+  --primary-hover: #0b4755;
+  --primary-soft: #e4f2f5;
 
-  --warning: #b45309;
-  --warning-soft: #fef3c7;
+  --transport: #2b5ea7;
+  --transport-soft: #e8f0fc;
+
+  --success: #157a49;
+  --success-soft: #e7f6ee;
+
+  --warning: #9a4a06;
+  --warning-bg: #9a4a06;
+  --warning-soft: #fef3dc;
 
   --danger: #b91c1c;
-  --danger-soft: #fee2e2;
+  --danger-bg: #b91c1c;
+  --danger-soft: #fdeaea;
 
-  /* Typographie */
+  /* Pilule météo Open-Meteo */
+  --weather-bg: #eaf2fc;
+  --weather-border: #c5daf5;
+  --weather-ink: #1e4f8a;
+
+  /* Typographie système (zéro CDN) */
   --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   --font-mono: 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -39,8 +57,8 @@
   --radius-lg: 16px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(28, 36, 43, 0.06);
-  --shadow-md: 0 4px 12px rgba(28, 36, 43, 0.08);
+  --shadow-sm: 0 1px 2px rgba(26, 32, 44, 0.05);
+  --shadow-md: 0 6px 20px rgba(26, 32, 44, 0.09);
 
   /* Ergonomie tactile Android Pixel 8 */
   --tap-min: 44px;
@@ -49,35 +67,50 @@
 }
 
 [data-theme='dark'] {
-  --bg: #11161b;
-  --bg-subtle: #1b222a;
-  --surface: #171d24;
-  --surface-elevated: #1f2730;
-  --border: #2c3744;
-  --border-strong: #3e4c5d;
+  --bg: #0f141a;
+  --bg-subtle: #1a222d;
+  --surface: #161d26;
+  --surface-elevated: #1d2632;
+  --border: #2b3645;
+  --border-strong: #3f4f63;
 
   --ink: #eef2f6;
-  --ink-secondary: #c1ccd7;
-  --muted: #8b9aa9;
+  --ink-secondary: #c2ccd8;
+  --muted: #8e9cad;
 
-  --primary: #55bdd6;
-  --primary-bg: #155c6e;
-  --primary-hover: #1d7085;
-  --primary-soft: rgba(85, 189, 214, 0.18);
+  --brand: #ff8570;
+  --brand-bg: #b83420;
+  --brand-hover: #cf3d26;
+  --brand-soft: rgba(255, 133, 112, 0.14);
+  --brand-ink-soft: #ff8570;
 
-  --accent: #f08a58;
-  --accent-bg: #a84315;
-  --accent-soft: rgba(240, 138, 88, 0.18);
+  --accent: #ff8570;
+  --accent-bg: #b83420;
+  --accent-soft: rgba(255, 133, 112, 0.14);
 
-  --success: #3fb87a;
-  --success-soft: rgba(63, 184, 122, 0.18);
+  --primary: #56c4dc;
+  --primary-bg: #115566;
+  --primary-hover: #176c82;
+  --primary-soft: rgba(86, 196, 220, 0.14);
 
-  --warning: #f0a43b;
-  --warning-soft: rgba(240, 164, 59, 0.18);
+  --transport: #82b7ff;
+  --transport-soft: rgba(130, 183, 255, 0.14);
 
-  --danger: #f06565;
-  --danger-soft: rgba(240, 101, 101, 0.18);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.14);
+
+  --warning: #f4b04c;
+  --warning-bg: #9a4a06;
+  --warning-soft: rgba(244, 176, 76, 0.14);
+
+  --danger: #ff7b7b;
+  --danger-bg: #b91c1c;
+  --danger-soft: rgba(255, 123, 123, 0.14);
+
+  --weather-bg: #1b2d45;
+  --weather-border: #2f4b6e;
+  --weather-ink: #9ec9ff;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.48);
 }

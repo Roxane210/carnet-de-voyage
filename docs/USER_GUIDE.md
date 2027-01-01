@@ -99,3 +99,22 @@ Toutes les données persistantes résident dans le dossier `./data/` monté sur 
   * Le bloc **« Idées non planifiées »** se déplie en haut du Roadbook pour placer vos idées sur un jour en 1 clic, et les visites disposent de boutons rapides **Monter / Descendre / Déplacer vers Jour X**.
 * **Page Réservations :** Permet de filtrer notamment **Spectacles / Visites**, d'ajouter, **Modifier**, **Annuler / Réactiver** (badge rouge `Annulée`, retrait automatique du Roadbook et du Budget), **Supprimer** et **Joindre PDF / Photo** sur toutes les réservations (hébergement, location, vol, train, spectacle et visite).
 * **Mode sombre :** Activable depuis l'icône Lune/Soleil dans la barre supérieure.
+
+---
+
+## 8. Météo prévisionnelle hors-ligne & Recette Pixel 8 (v1.3.0)
+
+### Météo prévisionnelle par jour (Open-Meteo, sans clé API)
+* Pour chaque journée située entre **la veille et J+15**, le Roadbook récupère en arrière-plan la prévision locale (**températures min/max, icône et probabilité de pluie ≥ 15 %**) via **Open-Meteo** (100 % gratuit, sans compte ni clé payante).
+* Les données sont mises en cache dans **IndexedDB** (rafraîchissement toutes les 3 h, timeout strict `3 000 ms`, géocodage des villes conservé 30 jours).
+* **Sans réseau / hors Tailscale :** aucun blocage au démarrage ; les dernières prévisions connues restent affichées avec la mention **`· Cache JJ/MM`**. Au-delà de 16 jours, la pilule météo reste masquée proprement.
+
+### Checklist courte de recette sur Pixel 8
+À valider après redéploiement Arcane sur le NAS :
+1. **Mise à jour PWA & hors-ligne :** ouvrir l'application avec Tailscale actif, vérifier le numéro `v1.3.0` dans la barre supérieure, puis activer le **mode avion** et rouvrir le voyage (Roadbook, horaires locaux, budgets, pastilles numérotées et mode sombre lisibles instantanément sans débordement horizontal).
+2. **Pièce jointe PDF `<canvas>` :** en mode avion, ouvrir un PDF préalablement mis en cache via *« Préparer les PDF hors-ligne »* et vérifier le rendu net dans `<canvas>` (zoom, pagination, fermeture par touche/bouton).
+3. **Météo en cache :** sur un voyage à moins de 16 jours, vérifier la présence de la pilule météo avec réseau, puis sa persistance **`· Cache JJ/MM`** en mode avion.
+4. **Retour Tailscale & synchronisation :** effectuer une modification (ex. dépense ou note) en mode avion, couper le mode avion, réactiver Tailscale puis appuyer sur **Synchro** → retour à `Synchronisé NAS`.
+5. **Conflit 2 appareils :** modifier une même fiche hors-ligne sur Pixel 8 et tablette, reconnecter les deux et vérifier l'apparition du badge rouge **`Arbitrer (X)`** ainsi que la conservation de la version choisie.
+
+> *Option d'automatisation (en veille) :* si vous souhaitez ultérieurement automatiser la recette Android de bout en bout, l'outil **`google/artemis`** peut être activé **exclusivement sur un émulateur Android ou un téléphone de test** avec des données fictives (jamais sur le Pixel 8 personnel).

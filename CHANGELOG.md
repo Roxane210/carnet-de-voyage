@@ -3,6 +3,25 @@
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et suit le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.3.0] - 2027-01-01
+
+### Sécurité
+- **Dépendances de production durcies (`npm audit --omit=dev` + `google/osv-scanner`) :**
+  - Mise à jour de `pdfjs-dist` (`5.7.284` → `^6.5.438`) corrigeant la vulnérabilité élevée `GHSA-hq66-cqwq-w95j`, avec adaptation du nettoyage `loadingTask.destroy()` dans [AttachmentViewerModal.tsx](./web/src/components/bookings/AttachmentViewerModal.tsx) et mise à jour de [CONSTRAINTS.md](./CONSTRAINTS.md).
+  - Mise à jour de `@fastify/static` (`8.3.0` → `^11.0.0`), éliminant les 4 vulnérabilités directes.
+  - Migration de `zod` (`3.25.76` → `^4.6.7`) avec typage explicite des clés `z.record(z.string(), z.unknown())` dans [sync-protocol.ts](./shared/src/sync-protocol.ts).
+  - Résultat production : **0 vulnérabilité critique ou élevée** (`npm audit --omit=dev` : 3 alertes modérées transitives résiduelles `glob`/`minimatch` sous `@fastify/static@11`, sans exposition utilisateur sur Tailscale privé ; `osv-scanner` : 22 → 18 alertes dont 0 critique/élevée en production).
+
+### Ajouté & Amélioré
+- **Charte [DESIGN.md](./DESIGN.md) & Refonte Roadbook style Wanderlog :**
+  - Création de [DESIGN.md](./DESIGN.md) (palette clair/sombre WCAG 2.2 AA, typographie système sans CDN, chiffres `tabular-nums`, règles *à faire / à éviter*) validée via maquettes Stitch Mock-First (`Pixel 8` clair/sombre + `Tablette/PC` split-screen).
+  - Nouveau rail chronologique vertical à pastilles rondes numérotées (`1`, `2`, `3`…) assorties aux marqueurs SVG `L.divIcon` numérotés sur la carte OpenStreetMap + légende (`Hébergement`, `Transport`, `Visite`).
+  - Cartes allégées en 3 lignes (suppression de la duplication du montant budgétaire dans l'en-tête), bandeaux multi-jours compacts sur 1 ligne, connecteur trajet entre hébergements (`AccommodationLegCard`) à liseré corail et bandeau d'alerte nuitée manquante, dates courtes lisibles (`Jour 1 · ven. 10 juil.`), et cibles tactiles élargies sur les puces Ville pour Pixel 8.
+- **Météo prévisionnelle Open-Meteo mise en cache hors-ligne :**
+  - Intégration 100 % gratuite et sans clé API de **Open-Meteo** (`forecast` 16 jours + `geocoding`) dans [weather.ts](./web/src/utils/weather.ts) avec migration Dexie non destructive `version(2)` (`weather_cache` & `geocode_cache` dans [indexeddb.ts](./web/src/data/indexeddb.ts)).
+  - Timeout court `AbortController` `3000 ms`, zéro appel réseau en mode avion (`navigator.onLine === false`), conservation silencieuse du cache (`· Cache JJ/MM`) en cas de panne ou hors Tailscale, et masquage propre hors fenêtre prévisionnelle.
+- **Recette Pixel 8 :** ajout d'une checklist de validation mobile/hors-ligne et rappel de l'option **`google/artemis`** (en veille — émulateur ou téléphone de test uniquement) dans [docs/USER_GUIDE.md](./docs/USER_GUIDE.md).
+
 ## [1.2.2] - 2026-12-30
 
 ### Ajouté & Amélioré

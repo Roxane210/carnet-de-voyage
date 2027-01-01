@@ -11,13 +11,9 @@ import {
   ArrowUp,
   BedDouble,
   Car,
-  Check,
-  ChevronDown,
-  ChevronRight,
   Euro,
   ExternalLink,
   FileText,
-  Lightbulb,
   Map as MapIcon,
   MapPin,
   Pencil,
@@ -33,17 +29,36 @@ import {
   formatEur,
 } from '../../utils/format.js';
 import { describeCostTarget, type CostEntityTarget } from '../../utils/linked-budget.js';
+import {
+  buildWeatherLocationSignature,
+  loadCachedWeatherForDays,
+  refreshWeatherForDays,
+  type DayWeatherSummary,
+} from '../../utils/weather.js';
 import { AttachmentUploadButton } from '../bookings/AttachmentUploadButton.js';
 import { ReservationCostModal } from '../bookings/ReservationCostModal.js';
 import { InteractiveTripMap } from '../map/InteractiveTripMap.js';
 import { AccommodationLegCard } from './AccommodationLegCard.js';
 import { ItemFormDrawer, type DrawerTarget } from './ItemFormDrawer.js';
+import { RoadbookDayHeader } from './RoadbookDayHeader.js';
+import { UnscheduledIdeasDrawer } from './UnscheduledIdeasDrawer.js';
 
 interface RoadbookTabProps {
   repository: DataRepository;
   bundle: TripBundle;
   initialDayFilter?: string | null;
   onOpenAttachment?: (attachment: Attachment) => void;
+}
+
+function isPunctualKind(kind: string): boolean {
+  return (
+    kind === 'booking' ||
+    kind === 'booking_start' ||
+    kind === 'booking_end' ||
+    kind === 'accommodation_checkin' ||
+    kind === 'accommodation_checkout' ||
+    kind === 'place'
+  );
 }
 
 function bookingIcon(type: Booking['type']) {
@@ -83,6 +98,25 @@ export function RoadbookTab({
   // Édition rapide de la ville par défaut d'un jour
   const [editingCityDate, setEditingCityDate] = useState<string | null>(null);
   const [draftCity, setDraftCity] = useState('');
+
+  // Prévisions météo Open-Meteo mises en cache localement (IndexedDB, non bloquant)
+  const [weatherByDate, setWeatherByDate] = useState<Map<string, DayWeatherSummary>>(
+    () => new Map(),
+  );
+  const [isOnline, setIsOnline] = useState(
+    () => (typeof navigator !== 'undefined' ? navigator.onLine : true),
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     setDayFilter(initialDayFilter);
@@ -127,6 +161,101 @@ export function RoadbookTab({
   const visibleDays = dayFilter
     ? grouped.days.filter((d) => d.date === dayFilter)
     : grouped.days;
+
+  const weatherInputs = useMemo(
+    () => grouped.days.map((d) => ({ date: d.date, city: d.city })),
+    [grouped.days],
+  );
+
+  const weatherLocationSignature = useMemo(
+    () =>
+      buildWeatherLocationSignature(weatherInputs, {
+        accommodations: bundle.accommodations,
+        bookings: bundle.bookings,
+        places: bundle.places,
+      }),
+    [bundle.accommodations, bundle.bookings, bundle.places, weatherInputs],
+  );
+
+  const weatherInputsRef = useRef(weatherInputs);
+  weatherInputsRef.current = weatherInputs;
+  const bundleLocsRef = useRef({
+    accommodations: bundle.accommodations,
+    bookings: bundle.bookings,
+    places: bundle.places,
+  });
+  bundleLocsRef.current = {
+    accommodations: bundle.accommodations,
+    bookings: bundle.bookings,
+    places: bundle.places,
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void (async () => {
+      try {
+        const cached = await loadCachedWeatherForDays(
+          weatherInputsRef.current,
+          bundleLocsRef.current,
+          { isOnline },
+        );
+        if (!cancelled) {
+          setWeatherByDate(cached);
+        }
+        const refreshed = await refreshWeatherForDays(
+          weatherInputsRef.current,
+          bundleLocsRef.current,
+          {
+            isOnline,
+            preloadedCache: cached,
+            signal: controller.signal,
+          },
+        );
+        if (!cancelled) {
+          setWeatherByDate(refreshed);
+        }
+      } catch {
+        // Tolérance totale : une erreur météo/IndexedDB ne bloque jamais le Roadbook
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [bundle.trip.id, isOnline, weatherLocationSignature]);
+
+  const { markerNumbers, stepNumbersByDay } = useMemo(() => {
+    const firstByEntity = new Map<string, number>();
+    const perDay = new Map<string, Map<number, number>>();
+    let seq = 0;
+    for (const day of visibleDays) {
+      const dayMap = new Map<number, number>();
+      for (let idx = 0; idx < day.entries.length; idx += 1) {
+        const entry = day.entries[idx]!;
+        if (!isPunctualKind(entry.kind)) continue;
+        seq += 1;
+        dayMap.set(idx, seq);
+        const entityId =
+          entry.kind === 'place'
+            ? entry.place.id
+            : entry.kind === 'accommodation_checkin' || entry.kind === 'accommodation_checkout'
+              ? entry.accommodation.id
+              : entry.kind === 'booking' ||
+                  entry.kind === 'booking_start' ||
+                  entry.kind === 'booking_end'
+                ? entry.booking.id
+                : null;
+        if (entityId && !firstByEntity.has(entityId)) {
+          firstByEntity.set(entityId, seq);
+        }
+      }
+      perDay.set(day.date, dayMap);
+    }
+    return { markerNumbers: firstByEntity, stepNumbersByDay: perDay };
+  }, [visibleDays]);
 
   const attachmentsByEntity = useMemo(() => {
     const map = new Map<string, Attachment[]>();
@@ -226,17 +355,17 @@ export function RoadbookTab({
 
     return (
       <div
-        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
+        className="entry-card__actions"
         onClick={(e) => e.stopPropagation()}
       >
         {atts.map((att) => (
           <button
             key={att.id}
             type="button"
-            className="btn btn--sm btn--primary"
+            className="chip-btn chip-btn--pdf"
             onClick={() => onOpenAttachment?.(att)}
           >
-            <FileText size={14} />
+            <FileText size={13} />
             {att.filename}
           </button>
         ))}
@@ -253,7 +382,7 @@ export function RoadbookTab({
 
         <button
           type="button"
-          className="btn btn--sm"
+          className={`chip-btn ${amountCents > 0 ? 'chip-btn--cost' : ''}`}
           aria-label={
             amountCents > 0
               ? `Modifier le coût de ${info.title} (${formatEur(amountCents)})`
@@ -261,8 +390,8 @@ export function RoadbookTab({
           }
           onClick={() => setCostTarget(costEntity)}
         >
-          <Euro size={13} />
-          {amountCents > 0 ? `Coût : ${formatEur(amountCents)}` : '+ Coût (€)'}
+          {amountCents === 0 && <Euro size={13} />}
+          {amountCents > 0 ? formatEur(amountCents) : '+ Coût (€)'}
         </button>
       </div>
     );
@@ -277,7 +406,7 @@ export function RoadbookTab({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button
             type="button"
-            className="btn btn--primary btn--sm"
+            className="btn btn--brand btn--sm"
             onClick={() =>
               setDrawerTarget({
                 kind: 'accommodation',
@@ -323,7 +452,7 @@ export function RoadbookTab({
           </button>
           <button
             type="button"
-            className="btn btn--sm mobile-map-toggle"
+            className="btn btn--sm btn--map-toggle mobile-map-toggle"
             onClick={() => setMobileShowMap((v) => !v)}
           >
             <MapIcon size={15} />
@@ -375,76 +504,20 @@ export function RoadbookTab({
       )}
 
       {/* Bloc repliable « Idées non planifiées » */}
-      {grouped.unscheduledIdeas.length > 0 && (
-        <section className="card backlog-drawer" style={{ marginBottom: 14 }}>
-          <button
-            type="button"
-            className="backlog-drawer__toggle"
-            onClick={() => setBacklogOpen((o) => !o)}
-            aria-expanded={backlogOpen}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700 }}>
-              {backlogOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-              <Lightbulb size={16} />
-              Idées non planifiées ({grouped.unscheduledIdeas.length})
-            </span>
-            <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-              {backlogOpen ? 'Replier' : 'Déplier pour placer sur un jour'}
-            </span>
-          </button>
-
-          {backlogOpen && (
-            <div className="timeline-list" style={{ marginTop: 10 }}>
-              {grouped.unscheduledIdeas.map((idea) => (
-                <div key={idea.id} className="backlog-item">
-                  <div>
-                    <span className="badge">{PLACE_CATEGORY_LABELS[idea.category]}</span>{' '}
-                    <strong>{idea.title}</strong>
-                    {idea.description && (
-                      <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-                        {idea.description}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <select
-                      aria-label={`Planifier ${idea.title} sur un jour`}
-                      className="select select--compact"
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          void handleMovePlaceToDay(idea, e.target.value);
-                        }
-                      }}
-                    >
-                      <option value="">Placer sur…</option>
-                      {grouped.days.map((d, idx) => (
-                        <option key={d.date} value={d.date}>
-                          Jour {idx + 1} ({d.date}{d.city ? ` · ${d.city}` : ''})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      aria-label={`Modifier ${idea.title}`}
-                      onClick={() =>
-                        setDrawerTarget({
-                          kind: 'place',
-                          item: idea,
-                          defaultDate: null,
-                        })
-                      }
-                    >
-                      <Pencil size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <UnscheduledIdeasDrawer
+        ideas={grouped.unscheduledIdeas}
+        days={grouped.days}
+        isOpen={backlogOpen}
+        onToggleOpen={() => setBacklogOpen((o) => !o)}
+        onMoveToDay={(idea, nextDate) => void handleMovePlaceToDay(idea, nextDate)}
+        onEditIdea={(idea) =>
+          setDrawerTarget({
+            kind: 'place',
+            item: idea,
+            defaultDate: null,
+          })
+        }
+      />
 
       {/* Split-screen : Roadbook à gauche + Carte synchronisée à droite sur PC/Tablette */}
       <div className={`split-workspace ${mobileShowMap ? 'split-workspace--map-mobile' : ''}`}>
@@ -454,98 +527,54 @@ export function RoadbookTab({
             const dayPlaces = day.entries
               .filter((e): e is Extract<typeof e, { kind: 'place' }> => e.kind === 'place')
               .map((e) => e.place);
+            const dayStepNumbers = stepNumbersByDay.get(day.date);
 
             return (
               <section key={day.date} className="day-section">
-                <div className="day-section__title">
-                  <div className="day-section__heading">
-                    <span>
-                      Jour {globalDayIdx + 1} · {day.date}
-                    </span>
-
-                    {editingCityDate === day.date ? (
-                      <span className="day-city-editor">
-                        <input
-                          aria-label={`Ville prévue pour le ${day.date}`}
-                          className="input input--inline"
-                          placeholder="Ville prévue (ex. Milan)"
-                          value={draftCity}
-                          onChange={(e) => setDraftCity(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleSaveManualDayCity(day.date);
-                            } else if (e.key === 'Escape') {
-                              setEditingCityDate(null);
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--primary"
-                          onClick={() => void handleSaveManualDayCity(day.date)}
-                        >
-                          <Check size={14} />
-                          OK
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`badge ${day.citySource === 'accommodation' ? 'badge--primary' : day.citySource === 'manual' ? 'badge--warn' : ''}`}
-                        style={{ border: 'none', cursor: 'pointer' }}
-                        title={
-                          day.citySource === 'accommodation'
-                            ? 'Ville issue de votre hébergement (cliquez pour modifier la fiche hébergement)'
-                            : 'Cliquez pour définir ou modifier la ville prévue ce jour'
-                        }
-                        onClick={() => {
-                          if (day.citySource === 'accommodation') {
-                            const coveringAcc = bundle.accommodations.find(
-                              (a) =>
-                                a.deleted_at === null &&
-                                a.status !== 'cancelled' &&
-                                a.city?.trim() &&
-                                ((a.check_in_date <= day.date && day.date < a.check_out_date) ||
-                                  a.check_out_date === day.date),
-                            );
-                            if (coveringAcc) {
-                              setDrawerTarget({
-                                kind: 'accommodation',
-                                item: coveringAcc,
-                                defaultDate: coveringAcc.check_in_date,
-                                nextSortOrder: coveringAcc.sort_order,
-                              });
-                              return;
-                            }
-                          }
-                          setDraftCity(bundle.trip.day_cities?.[day.date] ?? day.city ?? '');
-                          setEditingCityDate(day.date);
-                        }}
-                      >
-                        <MapPin size={12} />
-                        {day.city ? day.city : '+ Ville'}
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn--sm btn--ghost"
-                    onClick={() =>
-                      setDrawerTarget({
-                        kind: 'place',
-                        defaultDate: day.date,
-                        defaultCity: day.city,
-                        nextSortOrder: bundle.accommodations.length,
-                        allowKindSwitch: true,
-                      })
+                <RoadbookDayHeader
+                  dayIndex={globalDayIdx}
+                  date={day.date}
+                  city={day.city}
+                  citySource={day.citySource}
+                  weather={weatherByDate.get(day.date)}
+                  isEditingCity={editingCityDate === day.date}
+                  draftCity={draftCity}
+                  onDraftCityChange={setDraftCity}
+                  onSaveCity={() => void handleSaveManualDayCity(day.date)}
+                  onCancelEditCity={() => setEditingCityDate(null)}
+                  onClickCity={() => {
+                    if (day.citySource === 'accommodation') {
+                      const coveringAcc = bundle.accommodations.find(
+                        (a) =>
+                          a.deleted_at === null &&
+                          a.status !== 'cancelled' &&
+                          a.city?.trim() &&
+                          ((a.check_in_date <= day.date && day.date < a.check_out_date) ||
+                            a.check_out_date === day.date),
+                      );
+                      if (coveringAcc) {
+                        setDrawerTarget({
+                          kind: 'accommodation',
+                          item: coveringAcc,
+                          defaultDate: coveringAcc.check_in_date,
+                          nextSortOrder: coveringAcc.sort_order,
+                        });
+                        return;
+                      }
                     }
-                  >
-                    <Plus size={14} />
-                    Étape
-                  </button>
-                </div>
+                    setDraftCity(bundle.trip.day_cities?.[day.date] ?? day.city ?? '');
+                    setEditingCityDate(day.date);
+                  }}
+                  onAddStep={() =>
+                    setDrawerTarget({
+                      kind: 'place',
+                      defaultDate: day.date,
+                      defaultCity: day.city,
+                      nextSortOrder: bundle.accommodations.length,
+                      allowKindSwitch: true,
+                    })
+                  }
+                />
 
                 <div className="timeline-list">
                   {day.entries.length === 0 ? (
@@ -661,7 +690,10 @@ export function RoadbookTab({
                         const endClock = bk.end_local_datetime
                           ? bk.end_local_datetime.slice(11, 16)
                           : null;
-                        const linkedBudget = findLinkedBudget(bk.id);
+                        const stepNum = dayStepNumbers?.get(entryIdx);
+                        const hasNextLine = Boolean(
+  day.entries[entryIdx + 1] && isPunctualKind(day.entries[entryIdx + 1]!.kind),
+);
                         const spanLabel =
                           entry.kind === 'booking_start'
                             ? `Début · ${entry.totalDays} jours`
@@ -670,75 +702,80 @@ export function RoadbookTab({
                               : null;
 
                         return (
-                          <article
+                          <div
                             key={`${entry.kind}-${bk.id}-${entryIdx}`}
-                            data-entity-id={bk.id}
-                            className={`card entry-card ${selectedEntityId === bk.id ? 'entry-card--selected' : ''} ${bk.status === 'planned' ? 'card--proposed' : ''}`}
-                            onClick={() => setSelectedEntityId(bk.id)}
+                            className="timeline-row"
                           >
-                            <div className="entry-card__head">
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <span className="entry-card__time">
-                                    {entry.kind === 'booking_end' ? (endClock ?? '--:--') : startClock}
-                                  </span>
-                                  {entry.kind === 'booking' && bk.start_timezone && (
-                                    <span className="badge">{bk.start_timezone}</span>
-                                  )}
-                                  {entry.kind === 'booking' && endClock && (
-                                    <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-                                      → {endClock} {bk.end_timezone ? `(${bk.end_timezone})` : ''}
+                            <div className="timeline-row__rail">
+                              <span className="timeline-pin timeline-pin--booking">
+                                {stepNum}
+                              </span>
+                              {hasNextLine && <span className="timeline-row__line" />}
+                            </div>
+                            <article
+                              data-entity-id={bk.id}
+                              className={`card entry-card ${selectedEntityId === bk.id ? 'entry-card--selected' : ''} ${bk.status === 'planned' ? 'card--proposed' : ''}`}
+                              onClick={() => setSelectedEntityId(bk.id)}
+                            >
+                              <div className="entry-card__head">
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <span className="entry-card__time">
+                                      {entry.kind === 'booking_end' ? (endClock ?? '--:--') : startClock}
                                     </span>
-                                  )}
-                                  <span className="badge badge--primary">
-                                    {bookingIcon(bk.type)}
-                                    {bk.provider ?? bk.type}
-                                  </span>
-                                  {spanLabel && <span className="badge badge--accent">{spanLabel}</span>}
-                                  {bk.status === 'planned' && (
-                                    <span className="badge badge--warn">À confirmer</span>
-                                  )}
-                                  {bk.booking_ref && (
-                                    <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
-                                      Réf. {bk.booking_ref}
+                                    {entry.kind === 'booking' && bk.start_timezone && (
+                                      <span className="badge">{bk.start_timezone}</span>
+                                    )}
+                                    {entry.kind === 'booking' && endClock && (
+                                      <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                                        → {endClock} {bk.end_timezone ? `(${bk.end_timezone})` : ''}
+                                      </span>
+                                    )}
+                                    <span className="badge badge--transport">
+                                      {bookingIcon(bk.type)}
+                                      {bk.provider ?? bk.type}
                                     </span>
-                                  )}
-                                  {linkedBudget && (
-                                    <span className="badge">
-                                      {formatEur(linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents)}
-                                    </span>
+                                    {spanLabel && <span className="badge badge--accent">{spanLabel}</span>}
+                                    {bk.status === 'planned' && (
+                                      <span className="badge badge--warn">À confirmer</span>
+                                    )}
+                                    {bk.booking_ref && (
+                                      <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
+                                        Réf. {bk.booking_ref}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h4 style={{ margin: '5px 0 2px' }}>{bk.title}</h4>
+                                  {(bk.departure_location || bk.arrival_location) && (
+                                    <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                                      {bk.departure_location ?? ''} → {bk.arrival_location ?? ''}
+                                    </div>
                                   )}
                                 </div>
-                                <h4 style={{ margin: '6px 0 2px' }}>{bk.title}</h4>
-                                {(bk.departure_location || bk.arrival_location) && (
-                                  <div style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
-                                    {bk.departure_location ?? ''} → {bk.arrival_location ?? ''}
-                                  </div>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn--sm"
+                                  aria-label={`Modifier ${bk.title}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDrawerTarget({
+                                      kind: 'booking',
+                                      item: bk,
+                                      defaultDate: day.date,
+                                    });
+                                  }}
+                                >
+                                  <Pencil size={14} />
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                className="btn btn--sm"
-                                aria-label={`Modifier ${bk.title}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDrawerTarget({
-                                    kind: 'booking',
-                                    item: bk,
-                                    defaultDate: day.date,
-                                  });
-                                }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                            </div>
-                            {bk.notes && (
-                              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-                                {bk.notes}
-                              </p>
-                            )}
-                            {renderCardQuickActions({ entityType: 'bookings', item: bk })}
-                          </article>
+                              {bk.notes && (
+                                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
+                                  {bk.notes}
+                                </p>
+                              )}
+                              {renderCardQuickActions({ entityType: 'bookings', item: bk })}
+                            </article>
+                          </div>
                         );
                       }
 
@@ -748,86 +785,94 @@ export function RoadbookTab({
                       ) {
                         const acc = entry.accommodation;
                         const isCheckIn = entry.kind === 'accommodation_checkin';
-                        const linkedBudget = findLinkedBudget(acc.id);
+                        const stepNum = dayStepNumbers?.get(entryIdx);
+                        const hasNextLine = Boolean(
+  day.entries[entryIdx + 1] && isPunctualKind(day.entries[entryIdx + 1]!.kind),
+);
                         return (
-                          <article
+                          <div
                             key={`${entry.kind}-${acc.id}`}
-                            data-entity-id={acc.id}
-                            className={`card entry-card ${selectedEntityId === acc.id ? 'entry-card--selected' : ''} ${acc.status === 'planned' ? 'card--proposed' : ''}`}
-                            onClick={() => setSelectedEntityId(acc.id)}
+                            className="timeline-row"
                           >
-                            <div className="entry-card__head">
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  {entry.time && <span className="entry-card__time">{entry.time}</span>}
-                                  <span className="badge badge--ok">
-                                    <BedDouble size={14} />
-                                    {isCheckIn ? 'Arrivée' : 'Départ'} ·{' '}
-                                    {ACC_TYPE_SHORT_LABELS[acc.accommodation_type ?? 'hotel']}
-                                  </span>
-                                  {entry.nightsCount > 0 && isCheckIn && (
-                                    <span className="badge">
-                                      {entry.nightsCount} nuit{entry.nightsCount > 1 ? 's' : ''}
+                            <div className="timeline-row__rail">
+                              <span className="timeline-pin timeline-pin--accommodation">
+                                {stepNum}
+                              </span>
+                              {hasNextLine && <span className="timeline-row__line" />}
+                            </div>
+                            <article
+                              data-entity-id={acc.id}
+                              className={`card entry-card ${selectedEntityId === acc.id ? 'entry-card--selected' : ''} ${acc.status === 'planned' ? 'card--proposed' : ''}`}
+                              onClick={() => setSelectedEntityId(acc.id)}
+                            >
+                              <div className="entry-card__head">
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    {entry.time && <span className="entry-card__time">{entry.time}</span>}
+                                    <span className="badge badge--primary">
+                                      <BedDouble size={14} />
+                                      {isCheckIn ? 'Arrivée' : 'Départ'} ·{' '}
+                                      {ACC_TYPE_SHORT_LABELS[acc.accommodation_type ?? 'hotel']}
                                     </span>
-                                  )}
-                                  {acc.status === 'planned' && (
-                                    <span className="badge badge--warn">À confirmer</span>
-                                  )}
-                                  {acc.booking_ref && (
-                                    <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
-                                      Réf. {acc.booking_ref}
-                                    </span>
-                                  )}
-                                  {linkedBudget && isCheckIn && (
-                                    <span className="badge badge--accent">
-                                      {formatEur(linkedBudget.actual_eur_cents || linkedBudget.planned_eur_cents)}
-                                    </span>
+                                    {entry.nightsCount > 0 && isCheckIn && (
+                                      <span className="badge">
+                                        {entry.nightsCount} nuit{entry.nightsCount > 1 ? 's' : ''}
+                                      </span>
+                                    )}
+                                    {acc.status === 'planned' && (
+                                      <span className="badge badge--warn">À confirmer</span>
+                                    )}
+                                    {acc.booking_ref && (
+                                      <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
+                                        Réf. {acc.booking_ref}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h4 style={{ margin: '5px 0 2px' }}>{acc.name}</h4>
+                                  {acc.address && (
+                                    <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                                      {acc.address}
+                                    </div>
                                   )}
                                 </div>
-                                <h4 style={{ margin: '6px 0 2px' }}>{acc.name}</h4>
-                                {acc.address && (
-                                  <div style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
-                                    {acc.address}
-                                  </div>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn--sm"
+                                  aria-label={`Modifier ${acc.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDrawerTarget({
+                                      kind: 'accommodation',
+                                      item: acc,
+                                      defaultDate: acc.check_in_date,
+                                      nextSortOrder: acc.sort_order,
+                                    });
+                                  }}
+                                >
+                                  <Pencil size={14} />
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                className="btn btn--sm"
-                                aria-label={`Modifier ${acc.name}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDrawerTarget({
-                                    kind: 'accommodation',
-                                    item: acc,
-                                    defaultDate: acc.check_in_date,
-                                    nextSortOrder: acc.sort_order,
-                                  });
-                                }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                              <a
-                                className="btn btn--sm"
-                                href={buildGoogleMapsPlaceUrl({
-                                  name: acc.name,
-                                  address: acc.address,
-                                  lat: acc.lat,
-                                  lng: acc.lng,
-                                  maps_url: acc.maps_url,
-                                })}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <ExternalLink size={14} />
-                                Google Maps
-                              </a>
-                            </div>
-                            {renderCardQuickActions({ entityType: 'accommodations', item: acc })}
-                          </article>
+                              <div className="entry-card__actions">
+                                <a
+                                  className="chip-btn"
+                                  href={buildGoogleMapsPlaceUrl({
+                                    name: acc.name,
+                                    address: acc.address,
+                                    lat: acc.lat,
+                                    lng: acc.lng,
+                                    maps_url: acc.maps_url,
+                                  })}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <ExternalLink size={13} />
+                                  Google Maps
+                                </a>
+                              </div>
+                              {renderCardQuickActions({ entityType: 'accommodations', item: acc })}
+                            </article>
+                          </div>
                         );
                       }
 
@@ -836,135 +881,135 @@ export function RoadbookTab({
                         (p) => (p.start_local_time ?? '') === (pl.start_local_time ?? ''),
                       );
                       const slotIdx = sameSlotPlaces.findIndex((p) => p.id === pl.id);
-                      const linkedPlaceBudget = findLinkedBudget(pl.id);
+                      const stepNum = dayStepNumbers?.get(entryIdx);
+                      const hasNextLine = Boolean(
+  day.entries[entryIdx + 1] && isPunctualKind(day.entries[entryIdx + 1]!.kind),
+);
                       return (
-                        <article
-                          key={`pl-${pl.id}`}
-                          data-entity-id={pl.id}
-                          className={`card entry-card ${selectedEntityId === pl.id ? 'entry-card--selected' : ''} ${pl.status === 'idea' ? 'card--proposed' : ''}`}
-                          onClick={() => setSelectedEntityId(pl.id)}
-                        >
-                          <div className="entry-card__head">
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {pl.start_local_time && (
-                                  <span className="entry-card__time">{pl.start_local_time}</span>
-                                )}
-                                <span className="badge badge--primary">
-                                  <MapPin size={13} />
-                                  {PLACE_CATEGORY_LABELS[pl.category]}
-                                </span>
-                                {pl.status === 'confirmed' && (
-                                  <span className="badge badge--ok">Confirmé</span>
-                                )}
-                                {pl.status === 'idea' && (
-                                  <span className="badge badge--warn">Idée</span>
-                                )}
-                                {pl.provider && <span className="badge">{pl.provider}</span>}
-                                {pl.booking_ref && (
-                                  <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
-                                    Réf. {pl.booking_ref}
+                        <div key={`pl-${pl.id}`} className="timeline-row">
+                          <div className="timeline-row__rail">
+                            <span className="timeline-pin timeline-pin--place">{stepNum}</span>
+                            {hasNextLine && <span className="timeline-row__line" />}
+                          </div>
+                          <article
+                            data-entity-id={pl.id}
+                            className={`card entry-card ${selectedEntityId === pl.id ? 'entry-card--selected' : ''} ${pl.status === 'idea' ? 'card--proposed' : ''}`}
+                            onClick={() => setSelectedEntityId(pl.id)}
+                          >
+                            <div className="entry-card__head">
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  {pl.start_local_time && (
+                                    <span className="entry-card__time">{pl.start_local_time}</span>
+                                  )}
+                                  <span className="badge badge--ok">
+                                    <MapPin size={13} />
+                                    {PLACE_CATEGORY_LABELS[pl.category]}
                                   </span>
-                                )}
-                                {linkedPlaceBudget && (
-                                  <span className="badge badge--accent">
-                                    {formatEur(
-                                      linkedPlaceBudget.actual_eur_cents ||
-                                        linkedPlaceBudget.planned_eur_cents,
-                                    )}
-                                  </span>
+                                  {pl.status === 'confirmed' && (
+                                    <span className="badge badge--ok">Confirmé</span>
+                                  )}
+                                  {pl.status === 'idea' && (
+                                    <span className="badge badge--warn">Idée</span>
+                                  )}
+                                  {pl.provider && <span className="badge">{pl.provider}</span>}
+                                  {pl.booking_ref && (
+                                    <span className="badge" style={{ fontFamily: 'var(--font-mono)' }}>
+                                      Réf. {pl.booking_ref}
+                                    </span>
+                                  )}
+                                </div>
+                                <h4 style={{ margin: '5px 0 2px' }}>{pl.title}</h4>
+                                {pl.description && (
+                                  <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                                    {pl.description}
+                                  </div>
                                 )}
                               </div>
-                              <h4 style={{ margin: '6px 0 2px' }}>{pl.title}</h4>
-                              {pl.description && (
-                                <div style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
-                                  {pl.description}
-                                </div>
-                              )}
+                              <div
+                                style={{ display: 'flex', gap: 4, alignItems: 'center' }}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {sameSlotPlaces.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn--sm"
+                                      aria-label={`Monter ${pl.title}`}
+                                      disabled={slotIdx <= 0}
+                                      onClick={() =>
+                                        void handleReorderPlace(sameSlotPlaces, slotIdx, -1)
+                                      }
+                                    >
+                                      <ArrowUp size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn--sm"
+                                      aria-label={`Descendre ${pl.title}`}
+                                      disabled={slotIdx >= sameSlotPlaces.length - 1}
+                                      onClick={() =>
+                                        void handleReorderPlace(sameSlotPlaces, slotIdx, 1)
+                                      }
+                                    >
+                                      <ArrowDown size={13} />
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn--sm"
+                                  aria-label={`Modifier ${pl.title}`}
+                                  onClick={() =>
+                                    setDrawerTarget({
+                                      kind: 'place',
+                                      item: pl,
+                                      defaultDate: day.date,
+                                    })
+                                  }
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              </div>
                             </div>
                             <div
-                              style={{ display: 'flex', gap: 4, alignItems: 'center' }}
+                              className="entry-card__actions"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {sameSlotPlaces.length > 1 && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn btn--sm"
-                                    aria-label={`Monter ${pl.title}`}
-                                    disabled={slotIdx <= 0}
-                                    onClick={() =>
-                                      void handleReorderPlace(sameSlotPlaces, slotIdx, -1)
-                                    }
-                                  >
-                                    <ArrowUp size={13} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn--sm"
-                                    aria-label={`Descendre ${pl.title}`}
-                                    disabled={slotIdx >= sameSlotPlaces.length - 1}
-                                    onClick={() =>
-                                      void handleReorderPlace(sameSlotPlaces, slotIdx, 1)
-                                    }
-                                  >
-                                    <ArrowDown size={13} />
-                                  </button>
-                                </>
+                              {(pl.address || pl.lat !== null || pl.maps_url) && (
+                                <a
+                                  className="chip-btn"
+                                  href={buildGoogleMapsPlaceUrl({
+                                    name: pl.title,
+                                    address: pl.address,
+                                    lat: pl.lat,
+                                    lng: pl.lng,
+                                    maps_url: pl.maps_url,
+                                  })}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <ExternalLink size={13} />
+                                  Google Maps
+                                </a>
                               )}
-                              <button
-                                type="button"
-                                className="btn btn--sm"
-                                aria-label={`Modifier ${pl.title}`}
-                                onClick={() =>
-                                  setDrawerTarget({
-                                    kind: 'place',
-                                    item: pl,
-                                    defaultDate: day.date,
-                                  })
-                                }
+                              <select
+                                aria-label={`Déplacer ${pl.title} vers un autre jour`}
+                                className="select select--compact"
+                                value={pl.day_date ?? ''}
+                                onChange={(e) => void handleMovePlaceToDay(pl, e.target.value)}
                               >
-                                <Pencil size={14} />
-                              </button>
+                                <option value="">Mettre en idée</option>
+                                {grouped.days.map((d, i) => (
+                                  <option key={d.date} value={d.date}>
+                                    J{i + 1} · {d.date}{d.city ? ` (${d.city})` : ''}
+                                  </option>
+                                ))}
+                              </select>
                             </div>
-                          </div>
-                          <div
-                            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {(pl.address || pl.lat !== null || pl.maps_url) && (
-                              <a
-                                className="btn btn--sm"
-                                href={buildGoogleMapsPlaceUrl({
-                                  name: pl.title,
-                                  address: pl.address,
-                                  lat: pl.lat,
-                                  lng: pl.lng,
-                                  maps_url: pl.maps_url,
-                                })}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <ExternalLink size={14} />
-                                Google Maps
-                              </a>
-                            )}
-                            <select
-                              aria-label={`Déplacer ${pl.title} vers un autre jour`}
-                              className="select select--compact"
-                              value={pl.day_date ?? ''}
-                              onChange={(e) => void handleMovePlaceToDay(pl, e.target.value)}
-                            >
-                              <option value="">Mettre en idée</option>
-                              {grouped.days.map((d, i) => (
-                                <option key={d.date} value={d.date}>
-                                  J{i + 1} · {d.date}{d.city ? ` (${d.city})` : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          {renderCardQuickActions({ entityType: 'places_activities', item: pl })}
-                        </article>
+                            {renderCardQuickActions({ entityType: 'places_activities', item: pl })}
+                          </article>
+                        </div>
                       );
                     })
                   )}
@@ -981,8 +1026,9 @@ export function RoadbookTab({
                 bundle={bundle}
                 filterDayDate={dayFilter}
                 selectedEntityId={selectedEntityId}
+                markerNumbers={markerNumbers}
                 onSelectEntity={handleSelectMarkerFromMap}
-                height={540}
+                height={560}
                 ariaLabel="Carte synchronisée avec le Roadbook"
               />
             </div>

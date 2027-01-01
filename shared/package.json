@@ -1,6 +1,6 @@
 {
   "name": "@carnet-de-route/shared",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -18,6 +18,6 @@
     "test:coverage": "vitest run --coverage --coverage.provider=v8 --coverage.include=src/** --coverage.thresholds.branches=85"
   },
   "dependencies": {
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   }
 }

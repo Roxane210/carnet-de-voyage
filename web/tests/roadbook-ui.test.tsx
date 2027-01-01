@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { computeTripTotals } from '@carnet-de-route/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as pdfjsLib from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('pdfjs-dist', () => ({
@@ -666,4 +667,99 @@ describe('RoadbookTab UI', () => {
 
     confirmSpy.mockRestore();
   }, 60000);
+
+  it('numérote les pastilles du Roadbook en séquence continue unique en vue Tout le voyage', async () => {
+    const repo = new MockRepository();
+    const bundle = await repo.getTripBundle(MOCK_TRIP_ITALY_ID);
+
+    const { container } = render(<RoadbookTab repository={repo} bundle={bundle!} />);
+    const pinValues = Array.from(container.querySelectorAll('.timeline-pin')).map((el) =>
+      Number(el.textContent?.trim()),
+    );
+    expect(pinValues.length).toBeGreaterThan(5);
+    expect(pinValues).toEqual(pinValues.map((_, idx) => idx + 1));
+    expect(new Set(pinValues).size).toBe(pinValues.length);
+  });
+
+  it('charge le PDF une seule fois au zoom, annule renderTask et appelle loadingTask.destroy() au démontage', async () => {
+    const repo = new MockRepository();
+    const pdfBytes = new Uint8Array([37, 80, 68, 70]);
+    const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+    Object.defineProperty(pdfBlob, 'arrayBuffer', {
+      value: async () => pdfBytes.buffer.slice(0),
+    });
+    vi.spyOn(repo, 'getAttachmentBlob').mockResolvedValue(pdfBlob);
+    if (typeof URL.createObjectURL !== 'function') {
+      Object.defineProperty(URL, 'createObjectURL', {
+        value: vi.fn(() => 'blob:mock-pdf'),
+        configurable: true,
+      });
+    }
+    if (typeof URL.revokeObjectURL !== 'function') {
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        value: vi.fn(),
+        configurable: true,
+      });
+    }
+
+    const cancelSpy = vi.fn();
+    const destroySpy = vi.fn().mockResolvedValue(undefined);
+    const renderSpy = vi.fn().mockImplementation(() => ({
+      promise: Promise.resolve(),
+      cancel: cancelSpy,
+    }));
+    const mockPage = {
+      getViewport: ({ scale }: { scale: number }) => ({
+        width: Math.round(595 * scale),
+        height: Math.round(842 * scale),
+      }),
+      render: renderSpy,
+    };
+    const mockDoc = {
+      numPages: 2,
+      getPage: vi.fn().mockResolvedValue(mockPage),
+    };
+    const getDocumentMock = vi.mocked(pdfjsLib.getDocument);
+    getDocumentMock.mockReset();
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve(mockDoc),
+      destroy: destroySpy,
+    } as unknown as pdfjsLib.PDFDocumentLoadingTask);
+
+    const attachment = {
+      id: 'att-pdf-v6-test',
+      trip_id: MOCK_TRIP_ITALY_ID,
+      entity_type: 'bookings' as const,
+      entity_id: '33333333-3333-4333-8333-333333333301',
+      filename: 'billet-v6.pdf',
+      mime_type: 'application/pdf' as const,
+      size_bytes: pdfBlob.size,
+      storage_path: '/data/files/att-pdf-v6-test.pdf',
+      sha256: 'a'.repeat(64),
+      server_seq: 1,
+      created_at: new Date().toISOString(),
+      deleted_at: null,
+    };
+
+    const view = render(
+      <AttachmentViewerModal repository={repo} attachment={attachment} onClose={() => {}} />,
+    );
+
+    await waitFor(() => {
+      expect(getDocumentMock).toHaveBeenCalledTimes(1);
+      expect(renderSpy).toHaveBeenCalledTimes(1);
+    });
+
+    // Zoom avant -> ne doit PAS re-parser le document PDF, et annule le renderTask précédent
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom avant' }));
+    await waitFor(() => {
+      expect(renderSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(getDocumentMock).toHaveBeenCalledTimes(1);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+    // Démontage -> appelle loadingTask.destroy()
+    view.unmount();
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+  });
 });

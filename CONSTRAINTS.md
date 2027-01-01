@@ -22,7 +22,7 @@ Ce document regroupe les règles non négociables issues de la spécification ap
   * Plafond strict de `20 Mo` par fichier et liste blanche MIME (`application/pdf`, `image/jpeg`, `image/png`, `image/webp`).
   * Renommage serveur obligatoire en `/data/files/<attachment_id>.<ext_validee>` (aucune utilisation directe du nom de fichier utilisateur pour prévenir le path traversal).
   * Gestion locale explicite via **« Préparer les PDF hors-ligne »** (`navigator.storage.persist()`) et **« Libérer l'espace des PDF »** (qui ne supprime jamais les données texte).
-  * **Rendu PDF Android :** Rendre les PDF dans un `<canvas>` via `pdfjs-dist@^5.2` avec worker `.mjs` local précaché dans `workbox.globPatterns` (`**/*.{js,mjs,css,html,ico,png,svg}`). Interdiction d'utiliser `<iframe>` ou `<object>` pour afficher un PDF local, et interdiction d'appel CDN.
+  * **Rendu PDF Android :** Rendre les PDF dans un `<canvas>` via `pdfjs-dist@^6.5` avec worker `.mjs` local précaché dans `workbox.globPatterns` (`**/*.{js,mjs,css,html,ico,png,svg}`). Interdiction d'utiliser `<iframe>` ou `<object>` pour afficher un PDF local, et interdiction d'appel CDN.
 
 ## 4. Protocole de synchronisation 3 phases et arbitrage des conflits
 

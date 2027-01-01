@@ -41,7 +41,7 @@ export const SyncMutationSchema = z.object({
   entity_type: SyncEntityTypeSchema,
   entity_id: UuidSchema,
   base_version: z.number().int().min(0),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   device_label: z.string().min(1),
   deleted: z.boolean().optional(),
 });
@@ -60,14 +60,14 @@ export const SyncPushAppliedResultSchema = z.object({
   status: z.literal('APPLIED'),
   version: z.number().int().min(1),
   server_seq: z.number().int().min(0),
-  record: z.record(z.unknown()),
+  record: z.record(z.string(), z.unknown()),
 });
 
 export const SyncPushConflictResultSchema = z.object({
   entity_type: SyncEntityTypeSchema,
   entity_id: UuidSchema,
   status: z.literal('CONFLICT'),
-  server_record: z.record(z.unknown()),
+  server_record: z.record(z.string(), z.unknown()),
 });
 
 export const SyncPushDeferredResultSchema = z.object({
